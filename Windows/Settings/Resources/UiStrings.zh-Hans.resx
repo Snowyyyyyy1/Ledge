@@ -1,0 +1,707 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <data name="LedgeCouldNotInitializeNNN" xml:space="preserve">
+    <value>Ledge 初始化失败。
+
+{0}
+
+</value>
+  </data>
+  <data name="DiagnosticsWereWrittenToLOCALAPPDATALedgeLedge" xml:space="preserve">
+    <value>详细诊断已写入 %LOCALAPPDATA%\Ledge\Ledge.log。</value>
+  </data>
+  <data name="LedgeNativeCouldNotStartNN" xml:space="preserve">
+    <value>Ledge 后台程序启动失败。
+
+{0}
+
+</value>
+  </data>
+  <data name="NativeConfigurationFileWasNotFound" xml:space="preserve">
+    <value>找不到 Ledge 配置文件。</value>
+  </data>
+  <data name="SettingsLoadedFromLedgeNativeChangesApply" xml:space="preserve">
+    <value>修改会自动保存并立即生效。</value>
+  </data>
+  <data name="NotConnectedToLedgeNativeOpenSettings" xml:space="preserve">
+    <value>未连接到 Ledge 后台程序。请从托盘菜单打开设置。</value>
+  </data>
+  <data name="ThisSettingsWindowIsNotConnectedTo" xml:space="preserve">
+    <value>设置窗口没有连接到 Ledge 后台程序，请从托盘菜单打开设置。</value>
+  </data>
+  <data name="TheSettingsPayloadExceedsTheNativeCommunication" xml:space="preserve">
+    <value>设置负载超过 Ledge 后台程序通信上限。</value>
+  </data>
+  <data name="SendingSettingsToNativeTimedOutOr" xml:space="preserve">
+    <value>发送设置到 Ledge 后台程序超时或失败。</value>
+  </data>
+  <data name="NoNativeWindowHandleWasProvided" xml:space="preserve">
+    <value>未提供 Ledge 后台程序窗口句柄</value>
+  </data>
+  <data name="NativeRejectedTheSettingsPayload" xml:space="preserve">
+    <value>Ledge 后台程序拒绝了设置负载。</value>
+  </data>
+  <data name="TheSettingsWindowClosedBeforeTheNative" xml:space="preserve">
+    <value>设置窗口已关闭，写入尚未发送。</value>
+  </data>
+  <data name="UnknownNativeSettingsResult" xml:space="preserve">
+    <value>未知的 Ledge 后台程序设置操作结果。</value>
+  </data>
+  <data name="TheNativeWriteCompletedWhileSettingsClosed" xml:space="preserve">
+    <value>写入已完成，但设置窗口在写入期间关闭；未继续更新设置页状态。</value>
+  </data>
+  <data name="SendingSettingsToNativeFailed" xml:space="preserve">
+    <value>发送设置到 Ledge 后台程序失败。</value>
+  </data>
+  <data name="SettingsAppliedButGlobalShortcutsCouldNot" xml:space="preserve">
+    <value>设置已应用；但全局快捷键当前无法注册（可能已被其他程序占用），快捷键暂不生效。</value>
+  </data>
+  <data name="SettingsAppliedButTheSystemDidNot" xml:space="preserve">
+    <value>设置已应用；系统未接受“登录时启动”的改动，该开关保持系统当前状态。</value>
+  </data>
+  <data name="LedgeNativeIsNotReadyOrIs" xml:space="preserve">
+    <value>Ledge 后台程序尚未就绪或正在退出，请稍后重试。</value>
+  </data>
+  <data name="TheTwoActionsNeedDifferentShortcutsChoose" xml:space="preserve">
+    <value>两个动作不能使用相同的快捷键；请在“快捷键”页改用不同的组合。</value>
+  </data>
+  <data name="GlobalShortcutsCouldNotBeRegisteredAnother" xml:space="preserve">
+    <value>全局快捷键无法注册（可能已被其他程序占用）。请在“快捷键”页关闭或改用其他组合；本次其他设置未被修改。</value>
+  </data>
+  <data name="TheSystemRefusedTheStartupChangePolicy" xml:space="preserve">
+    <value>系统拒绝修改“登录时启动”项（可能被策略或安全软件拦截）；本次其他设置未被修改。</value>
+  </data>
+  <data name="TheNativeConfigurationFileCouldNotBe" xml:space="preserve">
+    <value>无法写入 Ledge 配置文件；本次修改未保存。</value>
+  </data>
+  <data name="StowedTheWindowThatWasActiveBefore" xml:space="preserve">
+    <value>已收纳设置窗口打开前的前台窗口。</value>
+  </data>
+  <data name="NoWindowCanBeStowedItMay" xml:space="preserve">
+    <value>没有可收纳的前台窗口：它可能已关闭，或 Ledge 没有记录到它。</value>
+  </data>
+  <data name="TheStowResultCouldNotBeConfirmed" xml:space="preserve">
+    <value>无法确认这次收纳：Ledge 后台程序版本较旧或连接已断开。</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>应用</value>
+  </data>
+  <data name="ChooseWhichDesktopAppsLedgeCanStow" xml:space="preserve">
+    <value>选择哪些桌面应用可在拖到屏幕边缘时由 Ledge 自动收纳。</value>
+  </data>
+  <data name="Indicators" xml:space="preserve">
+    <value>指示条</value>
+  </data>
+  <data name="CustomizeTheEdgeMarkerOpacityAndIdentification" xml:space="preserve">
+    <value>控制窗口收纳后的边缘标记、透明度和识别颜色。</value>
+  </data>
+  <data name="Shortcuts" xml:space="preserve">
+    <value>快捷键</value>
+  </data>
+  <data name="LedgeNativeRegistersGlobalShortcutsAgainWhenever" xml:space="preserve">
+    <value>Ledge 后台程序负责注册全局快捷键；修改后会立即重新注册。</value>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>通用</value>
+  </data>
+  <data name="ManageStartupAndTheConnectionToLedge" xml:space="preserve">
+    <value>管理登录启动，以及 Ledge 后台程序的连接状态。</value>
+  </data>
+  <data name="Interaction" xml:space="preserve">
+    <value>交互</value>
+  </data>
+  <data name="AdjustRevealDelaysAutomaticCollapseAndWindow" xml:space="preserve">
+    <value>调整唤回、自动收起和窗口移动动画的手感。</value>
+  </data>
+  <data name="SavingTimedOutOrWasCanceled" xml:space="preserve">
+    <value>保存等待超时或已取消。</value>
+  </data>
+  <data name="SettingsCouldNotDisconnectTryClosingAgain" xml:space="preserve">
+    <value>未能断开设置窗口，请稍后重试关闭。</value>
+  </data>
+  <data name="TheSettingsWindowCouldNotCloseRestart" xml:space="preserve">
+    <value>设置窗口未能关闭，请重新启动 Ledge。</value>
+  </data>
+  <data name="CustomColorsMustUseRRGGBBFormat" xml:space="preserve">
+    <value>自定义颜色必须是 #RRGGBB 格式。</value>
+  </data>
+  <data name="InvalidManagedAppPathEnterAnAbsolute" xml:space="preserve">
+    <value>托管应用路径无效：{0}。请输入盘符绝对路径或完整 UNC 路径。</value>
+  </data>
+  <data name="InvalidAppColorOrExecutablePathUse" xml:space="preserve">
+    <value>应用颜色或可执行文件路径无效：{0}。颜色须为 #RRGGBB，路径须为绝对可执行文件路径。</value>
+  </data>
+  <data name="NativeConfigurationMustContainExactlyOneVersion" xml:space="preserve">
+    <value>Ledge 配置的 version 必须且只能是一次 version=1。</value>
+  </data>
+  <data name="NativeConfigurationIsMissingVersion" xml:space="preserve">
+    <value>Ledge 配置缺少 version=1。 </value>
+  </data>
+  <data name="Missing" xml:space="preserve">
+    <value>缺少 {0}</value>
+  </data>
+  <data name="EmptyFile" xml:space="preserve">
+    <value>文件为空 {0}</value>
+  </data>
+  <data name="TheWinUIResourceBundleIsIncompleteSettings" xml:space="preserve">
+    <value>WinUI 资源包不完整，设置窗口无法安全启动：</value>
+  </data>
+  <data name="RunLedgeFromItsCompleteBundleInstead" xml:space="preserve">
+    <value>请从完整的 Ledge 发布包运行，而不是只复制 EXE。目录：{0}</value>
+  </data>
+  <data name="LedgeSettingsCouldNotStart" xml:space="preserve">
+    <value>Ledge Settings 启动失败</value>
+  </data>
+  <data name="TheUICultureIsInvariantAWinUI" xml:space="preserve">
+    <value>当前 UI culture 是 invariant，无法选择 WinUI MUI satellite。</value>
+  </data>
+  <data name="MissingSatelliteForTheCurrentUICulture" xml:space="preserve">
+    <value>缺少当前 UI culture satellite：{0}/{1}</value>
+  </data>
+  <data name="MissingWinUIMUISatellite" xml:space="preserve">
+    <value>缺少 WinUI MUI satellite：{0}/{1}</value>
+  </data>
+  <data name="EmptyWinUIMUISatellite" xml:space="preserve">
+    <value>WinUI MUI satellite 为空：{0}/{1}</value>
+  </data>
+  <data name="TheCurrentUICultureSatelliteIsOutside" xml:space="preserve">
+    <value>当前 UI culture satellite 不在应用资源目录内：{0}</value>
+  </data>
+  <data name="CouldNotCheckTheCurrentUICulture" xml:space="preserve">
+    <value>检查当前 UI culture satellite 失败：{0}</value>
+  </data>
+  <data name="CouldNotEnumerateWinUIMUISatellites" xml:space="preserve">
+    <value>枚举 WinUI MUI satellite 失败：{0}</value>
+  </data>
+  <data name="WinUIMUISatellitePathMismatchExpectedCulture" xml:space="preserve">
+    <value>WinUI MUI satellite 来源路径不一致：{0}；预期为 &lt;culture&gt;/{1}</value>
+  </data>
+  <data name="InvalidWinUIMUISatelliteCultureDirectory" xml:space="preserve">
+    <value>WinUI MUI satellite 的 culture 目录无效：{0}</value>
+  </data>
+  <data name="EmptyWinUIMUISatellite058" xml:space="preserve">
+    <value>WinUI MUI satellite 为空：{0}</value>
+  </data>
+  <data name="LoadingSettings" xml:space="preserve">
+    <value>正在读取设置…</value>
+  </data>
+  <data name="Classic" xml:space="preserve">
+    <value>经典</value>
+  </data>
+  <data name="Linear" xml:space="preserve">
+    <value>线性</value>
+  </data>
+  <data name="EaseIn" xml:space="preserve">
+    <value>缓入</value>
+  </data>
+  <data name="EaseOut" xml:space="preserve">
+    <value>缓出</value>
+  </data>
+  <data name="SystemDefault" xml:space="preserve">
+    <value>系统默认</value>
+  </data>
+  <data name="SmoothSpring" xml:space="preserve">
+    <value>平滑弹簧</value>
+  </data>
+  <data name="Snappy" xml:space="preserve">
+    <value>灵敏</value>
+  </data>
+  <data name="NotchDrop" xml:space="preserve">
+    <value>凹口落下</value>
+  </data>
+  <data name="ConnectedToLedgeNative" xml:space="preserve">
+    <value>设置已同步</value>
+  </data>
+  <data name="NotConnectedToLedgeNative" xml:space="preserve">
+    <value>未连接到 Ledge 后台程序</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="TheTwoActionsNeedDifferentShortcuts" xml:space="preserve">
+    <value>两个动作不能使用相同的快捷键。</value>
+  </data>
+  <data name="NoAppsYetAddAnActiveApp" xml:space="preserve">
+    <value>还没有应用。在下面选一个正在运行的应用，再把它的窗口拖到屏幕左边或右边。</value>
+  </data>
+  <data name="NoRecordedAppsYetStowAWindow" xml:space="preserve">
+    <value>还没有记录。用托盘、快捷键或上面的按钮收纳一个窗口后，它的应用会出现在这里。</value>
+  </data>
+  <data name="NativeSettingsHaveNotLoadedReloadOr" xml:space="preserve">
+    <value>尚未读取 Ledge 后台程序设置，请先重新读取或从托盘重新打开设置。</value>
+  </data>
+  <data name="TheNewlyAddedAppHasNotBeen" xml:space="preserve">
+    <value>刚新增的应用尚未重新读取；请先刷新应用列表。</value>
+  </data>
+  <data name="ApplyOrDiscardCurrentSettingsChangesBefore" xml:space="preserve">
+    <value>请先应用或放弃当前设置改动，再添加前台应用。</value>
+  </data>
+  <data name="AddingTheActiveApp" xml:space="preserve">
+    <value>正在添加当前前台应用…</value>
+  </data>
+  <data name="AddedTheActiveApp" xml:space="preserve">
+    <value>已添加当前前台应用。</value>
+  </data>
+  <data name="AddedTheActiveAppOtherChangesMade" xml:space="preserve">
+    <value>已添加当前前台应用；发送期间的其他改动仍未应用。</value>
+  </data>
+  <data name="AddedTheActiveAppButTheList" xml:space="preserve">
+    <value>已添加当前前台应用，但未能刷新列表：{0}。请重新读取应用列表后再应用其他更改。</value>
+  </data>
+  <data name="CouldNotAddTheActiveApp" xml:space="preserve">
+    <value>无法添加当前前台应用：{0}</value>
+  </data>
+  <data name="TheAppListIsAlreadyUpTo" xml:space="preserve">
+    <value>应用列表已是当前读取状态。</value>
+  </data>
+  <data name="ReloadingTheAppList" xml:space="preserve">
+    <value>正在重新读取应用列表…</value>
+  </data>
+  <data name="TheAppListRefreshedLocalChangesRemain" xml:space="preserve">
+    <value>应用列表已刷新；你尚有未应用的本地更改。</value>
+  </data>
+  <data name="TheAppListRefreshed" xml:space="preserve">
+    <value>应用列表已刷新。</value>
+  </data>
+  <data name="CouldNotRefreshTheAppListApply" xml:space="preserve">
+    <value>无法刷新应用列表：{0}。为保护刚新增的应用，应用更改仍被暂时锁定。</value>
+  </data>
+  <data name="AppListDidNotRefresh" xml:space="preserve">
+    <value>{0}（应用列表未刷新：{1}）</value>
+  </data>
+  <data name="CouldNotStowTheActiveWindow" xml:space="preserve">
+    <value>无法收纳前台窗口：{0}</value>
+  </data>
+  <data name="ReconnectedToLedgeNativeSyncingPendingChanges" xml:space="preserve">
+    <value>已重新连接到 Ledge 后台程序；正在同步未完成的更改。</value>
+  </data>
+  <data name="ConnectedToLedgeNative090" xml:space="preserve">
+    <value>已连接到 Ledge 后台程序。</value>
+  </data>
+  <data name="DisconnectedFromLedgeNativeReopenSettingsFrom" xml:space="preserve">
+    <value>与 Ledge 后台程序的连接已断开；请从托盘重新打开设置。</value>
+  </data>
+  <data name="CouldNotLoadSettingsAutomaticRetriesStopped" xml:space="preserve">
+    <value>读取设置失败：{0}。已停止自动重试，请从托盘重新打开设置。</value>
+  </data>
+  <data name="CouldNotLoadSettingsRetryingInSeconds" xml:space="preserve">
+    <value>读取设置失败：{0}。将在 {1:0} 秒后自动重试（{2}/{3}）。</value>
+  </data>
+  <data name="CouldNotLoadSettingsTryAgainLater" xml:space="preserve">
+    <value>读取设置失败：{0}。请稍后重试。</value>
+  </data>
+  <data name="NativeSettingsHaveNotLoadedChangesWere" xml:space="preserve">
+    <value>尚未读取 Ledge 后台程序设置；为避免用默认值覆盖现有配置，本次更改未发送。</value>
+  </data>
+  <data name="TheNewlyAddedAppHasNotBeen096" xml:space="preserve">
+    <value>刚新增的应用尚未重新读取；请先刷新应用列表，再应用其他更改。</value>
+  </data>
+  <data name="SyncingChanges" xml:space="preserve">
+    <value>正在同步更改…</value>
+  </data>
+  <data name="ChangesHaveNotBeenSentOpenSettings" xml:space="preserve">
+    <value>更改尚未发送；请从 Ledge 托盘菜单打开设置。</value>
+  </data>
+  <data name="SettingsSyncedToLedgeNativeAndTook" xml:space="preserve">
+    <value>设置已保存并立即生效。</value>
+  </data>
+  <data name="EarlierChangesSyncedChangesMadeDuringThe" xml:space="preserve">
+    <value>较早的更改已同步；发送期间的新改动将继续自动同步。</value>
+  </data>
+  <data name="SettingsAppliedButTheCurrentStartupState" xml:space="preserve">
+    <value>设置已应用，但无法读取实际的登录启动状态：{0}。请重试；读取成功前不会再次发送设置。</value>
+  </data>
+  <data name="CouldNotApplySettings" xml:space="preserve">
+    <value>应用设置失败：{0}</value>
+  </data>
+  <data name="SettingsStayedOpenUnsavedChangesWereKept" xml:space="preserve">
+    <value>设置窗口未关闭，未保存的更改仍保留。请修正或重试后再关闭。{0}</value>
+  </data>
+  <data name="InteractionIndicatorAndShortcutDefaultsRestoredSyncing" xml:space="preserve">
+    <value>交互、指示条和快捷键已恢复默认值，正在自动同步。</value>
+  </data>
+  <data name="ChangesSyncAutomaticallyWhenYouStopEditing" xml:space="preserve">
+    <value>更改会在停止操作后自动同步。</value>
+  </data>
+  <data name="UseDefault" xml:space="preserve">
+    <value>跟随默认</value>
+  </data>
+  <data name="AppSpecificColorsTakePriorityOtherApps" xml:space="preserve">
+    <value>应用单独颜色优先；未单独设置时，跟随全局颜色或应用图标取色。</value>
+  </data>
+  <data name="Confirm" xml:space="preserve">
+    <value>确认</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>取消</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>设置</value>
+  </data>
+  <data name="RetryNow" xml:space="preserve">
+    <value>立即重试</value>
+  </data>
+  <data name="ReloadAppList" xml:space="preserve">
+    <value>重新读取应用列表</value>
+  </data>
+  <data name="ApplyPendingChangesFirstSoAddingAn" xml:space="preserve">
+    <value>若当前有尚未应用的设置改动，请先应用；这能确保新增应用不会覆盖正在编辑的内容。</value>
+  </data>
+  <data name="IfAddingSucceedsButRefreshFailsApply" xml:space="preserve">
+    <value>刚添加的应用还没有读回列表。请先重新读取应用列表，再修改其他设置。</value>
+  </data>
+  <data name="SetAppIndicatorColor" xml:space="preserve">
+    <value>设置应用指示条颜色</value>
+  </data>
+  <data name="PreviouslyStowedApps" xml:space="preserve">
+    <value>已收纳过的应用</value>
+  </data>
+  <data name="TheseAppsWereStowedExplicitlyUsingThe" xml:space="preserve">
+    <value>这些应用用托盘或快捷键收纳过，但不在「已管理」里，拖到边缘不会自动收起。这里只设置它们在边缘的颜色。</value>
+  </data>
+  <data name="SetPreviouslyStowedAppIndicatorColor" xml:space="preserve">
+    <value>设置已收纳应用指示条颜色</value>
+  </data>
+  <data name="StartAtLogin" xml:space="preserve">
+    <value>登录时启动</value>
+  </data>
+  <data name="LedgeNativeManagesTheCurrentUserS" xml:space="preserve">
+    <value>登录 Windows 后在后台运行 Ledge。</value>
+  </data>
+  <data name="RestoreDefaults" xml:space="preserve">
+    <value>恢复默认</value>
+  </data>
+  <data name="ResetInteractionSettings" xml:space="preserve">
+    <value>重置交互设置</value>
+  </data>
+  <data name="RestoreInteractionIndicatorsAndShortcutsKeepStartup" xml:space="preserve">
+    <value>恢复交互、指示条和快捷键；保留登录启动与语言。</value>
+  </data>
+  <data name="RestoreDefaults134" xml:space="preserve">
+    <value>恢复默认值</value>
+  </data>
+  <data name="GlobalShortcuts" xml:space="preserve">
+    <value>全局快捷键</value>
+  </data>
+  <data name="RevealCurrentWindow" xml:space="preserve">
+    <value>唤回当前窗口</value>
+  </data>
+  <data name="ExpandTheCurrentlyManagedWindowOrToggle" xml:space="preserve">
+    <value>展开当前管理的窗口，或在已展开时切换。</value>
+  </data>
+  <data name="RevealCurrentWindowShortcut" xml:space="preserve">
+    <value>唤回当前窗口快捷键</value>
+  </data>
+  <data name="StowOrToggleActiveWindow" xml:space="preserve">
+    <value>收纳或切换前台窗口</value>
+  </data>
+  <data name="StowTheActiveWindowAtTheNearest" xml:space="preserve">
+    <value>将前台窗口收纳到最近边缘，或切换其状态。</value>
+  </data>
+  <data name="StowOrToggleActiveWindowShortcut" xml:space="preserve">
+    <value>收纳或切换前台窗口快捷键</value>
+  </data>
+  <data name="AppearancePreview" xml:space="preserve">
+    <value>外观示意</value>
+  </data>
+  <data name="PreviewTheRoundedAppIconSizeAnd" xml:space="preserve">
+    <value>调整收起态的圆角应用图标的边长。</value>
+  </data>
+  <data name="DesktopEdge" xml:space="preserve">
+    <value>桌面边缘</value>
+  </data>
+  <data name="CustomModePreviewsTheSelectedColorIcon" xml:space="preserve">
+    <value>自定义模式显示当前选色；应用图标取色模式使用蓝色示意，不代表具体应用。图标尺寸使用逻辑像素，实际显示会随屏幕缩放。</value>
+  </data>
+  <data name="EdgeMarker" xml:space="preserve">
+    <value>边缘标记</value>
+  </data>
+  <data name="ShowAppIcon" xml:space="preserve">
+    <value>显示应用图标</value>
+  </data>
+  <data name="ShowARoundedAppIconWhileStowed" xml:space="preserve">
+    <value>收起时显示圆角应用图标；关闭后仍保留边缘细条，可悬停展开窗口。</value>
+  </data>
+  <data name="Opacity" xml:space="preserve">
+    <value>透明度</value>
+  </data>
+  <data name="AffectsOnlyTheRestingEdgeMarker" xml:space="preserve">
+    <value>悬停和固定展开时仍会亮起，这里调的是平时不碍眼的程度。</value>
+  </data>
+  <data name="RestingOpacity" xml:space="preserve">
+    <value>静息不透明度</value>
+  </data>
+  <data name="IconSize" xml:space="preserve">
+    <value>图标大小</value>
+  </data>
+  <data name="AdjustTheRoundedAppIconSizeWhile" xml:space="preserve">
+    <value>调整收起态圆角应用图标的大小。</value>
+  </data>
+  <data name="Colors" xml:space="preserve">
+    <value>颜色</value>
+  </data>
+  <data name="UseACustomColor" xml:space="preserve">
+    <value>使用自定义颜色</value>
+  </data>
+  <data name="SetOneColorForAppsWithoutAn" xml:space="preserve">
+    <value>为未单独选色的应用设置统一颜色；关闭时按应用图标取色。应用页中的单独颜色始终优先。</value>
+  </data>
+  <data name="GlobalCustomColor" xml:space="preserve">
+    <value>统一自定义颜色</value>
+  </data>
+  <data name="ChooseAPresetOrOpenTheColor" xml:space="preserve">
+    <value>选择常用颜色或打开调色盘。确认后应用到未单独选色的边缘图标；透明度由上方设置控制。</value>
+  </data>
+  <data name="ChooseCustomColor" xml:space="preserve">
+    <value>选择自定义颜色</value>
+  </data>
+  <data name="ChooseColor" xml:space="preserve">
+    <value>选择颜色…</value>
+  </data>
+  <data name="ChooseColor163" xml:space="preserve">
+    <value>选择颜色</value>
+  </data>
+  <data name="Blue" xml:space="preserve">
+    <value>蓝色</value>
+  </data>
+  <data name="Red" xml:space="preserve">
+    <value>红色</value>
+  </data>
+  <data name="Orange" xml:space="preserve">
+    <value>橙色</value>
+  </data>
+  <data name="Green" xml:space="preserve">
+    <value>绿色</value>
+  </data>
+  <data name="Purple" xml:space="preserve">
+    <value>紫色</value>
+  </data>
+  <data name="White" xml:space="preserve">
+    <value>白色</value>
+  </data>
+  <data name="Black" xml:space="preserve">
+    <value>黑色</value>
+  </data>
+  <data name="CustomColorPicker" xml:space="preserve">
+    <value>自定义调色盘</value>
+  </data>
+  <data name="OnlyConfirmAppliesChangesCancelOrClick" xml:space="preserve">
+    <value>确认才会应用；取消或点击面板外保留原色。</value>
+  </data>
+  <data name="UseThisColor" xml:space="preserve">
+    <value>使用此颜色</value>
+  </data>
+  <data name="RevealAndCollapse" xml:space="preserve">
+    <value>唤回与收起</value>
+  </data>
+  <data name="HoverRevealDelay" xml:space="preserve">
+    <value>悬停唤回延迟</value>
+  </data>
+  <data name="HowLongThePointerRestsOnAn" xml:space="preserve">
+    <value>指针停在边缘指示条上多久后展开。</value>
+  </data>
+  <data name="AdvancedHoverSettings" xml:space="preserve">
+    <value>高级悬停设置</value>
+  </data>
+  <data name="HorizontalTolerance" xml:space="preserve">
+    <value>水平容差</value>
+  </data>
+  <data name="HowFarThePointerCanLeaveThe" xml:space="preserve">
+    <value>允许指针离开触发区域的水平距离。</value>
+  </data>
+  <data name="VerticalTolerance" xml:space="preserve">
+    <value>垂直容差</value>
+  </data>
+  <data name="HowFarThePointerCanLeaveThe181" xml:space="preserve">
+    <value>允许指针离开触发区域的垂直距离。</value>
+  </data>
+  <data name="AutomaticCollapseDelay" xml:space="preserve">
+    <value>自动收起等待</value>
+  </data>
+  <data name="HowLongToWaitAfterThePointer" xml:space="preserve">
+    <value>指针离开安全区域后等待多久再收起。</value>
+  </data>
+  <data name="Animation" xml:space="preserve">
+    <value>动画</value>
+  </data>
+  <data name="MoveDuration" xml:space="preserve">
+    <value>移动时长</value>
+  </data>
+  <data name="SetToToTurnOffWindowMovement" xml:space="preserve">
+    <value>设为 0 可关闭窗口移动动画。</value>
+  </data>
+  <data name="AnimationCurve" xml:space="preserve">
+    <value>动画曲线</value>
+  </data>
+  <data name="UsesTheEightCurvesSupportedByLedge" xml:space="preserve">
+    <value>窗口展开和收起时的速度变化。</value>
+  </data>
+  <data name="SettingsWindowTitle" xml:space="preserve">
+    <value>Ledge 设置</value>
+  </data>
+  <data name="UpdatesSection" xml:space="preserve">
+    <value>更新</value>
+  </data>
+  <data name="UpdateCheckLabel" xml:space="preserve">
+    <value>自动检查更新</value>
+  </data>
+  <data name="UpdateCheckHelp" xml:space="preserve">
+    <value>Ledge 在后台查找新版本的频率，保存后立即生效，不用重启。</value>
+  </data>
+  <data name="UpdateCheckNever" xml:space="preserve">
+    <value>从不</value>
+  </data>
+  <data name="UpdateCheckEveryLaunch" xml:space="preserve">
+    <value>每次启动</value>
+  </data>
+  <data name="UpdateCheckWeekly" xml:space="preserve">
+    <value>每周</value>
+  </data>
+  <data name="PinnedWindowOutlineLabel" xml:space="preserve">
+    <value>固定时描边窗口</value>
+  </data>
+  <data name="PinnedWindowOutlineHelp" xml:space="preserve">
+    <value>固定展开的窗口外加一圈同色描边，离得远也看得出哪个窗口被固定了。</value>
+  </data>
+  <data name="LanguageLabel" xml:space="preserve">
+    <value>界面语言</value>
+  </data>
+  <data name="LanguageHelp" xml:space="preserve">
+    <value>保存后，关闭并重新打开设置即可切换语言。</value>
+  </data>
+  <data name="LanguageSystem" xml:space="preserve">
+    <value>跟随系统</value>
+  </data>
+  <data name="LanguageChinese" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="LanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="FixedModifiers" xml:space="preserve">
+    <value>固定修饰键</value>
+  </data>
+  <data name="LanguageSavedReopen" xml:space="preserve">
+    <value>设置已保存。关闭并重新打开设置即可切换语言。</value>
+  </data>
+  <data name="Edge" xml:space="preserve">
+    <value>边缘</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>系统</value>
+  </data>
+  <data name="EdgePageSubtitle" xml:space="preserve">
+    <value>预览边缘入口，再调整窗口展开、收起与动画的手感。</value>
+  </data>
+  <data name="SystemPageSubtitle" xml:space="preserve">
+    <value>版本、快捷键、登录启动与语言。</value>
+  </data>
+  <data name="EdgePreview" xml:space="preserve">
+    <value>边缘预览</value>
+  </data>
+  <data name="PlayExpand" xml:space="preserve">
+    <value>播放展开</value>
+  </data>
+  <data name="PlayCollapse" xml:space="preserve">
+    <value>播放收起</value>
+  </data>
+  <data name="KeepOpen" xml:space="preserve">
+    <value>固定展开</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>取消固定</value>
+  </data>
+  <data name="StageCaption" xml:space="preserve">
+    <value>按当前参数播放，不接触真实窗口。</value>
+  </data>
+  <data name="StateCollapsed" xml:space="preserve">
+    <value>收起态</value>
+  </data>
+  <data name="StateExpanded" xml:space="preserve">
+    <value>展开态</value>
+  </data>
+  <data name="StatePinned" xml:space="preserve">
+    <value>已固定</value>
+  </data>
+  <data name="AboutTagline" xml:space="preserve">
+    <value>把窗口收到屏幕边缘，需要时再叫回来。</value>
+  </data>
+  <data name="VersionFormat" xml:space="preserve">
+    <value>版本 {0}</value>
+  </data>
+  <data name="FeelQuick" xml:space="preserve">
+    <value>灵敏</value>
+  </data>
+  <data name="FeelBalanced" xml:space="preserve">
+    <value>均衡</value>
+  </data>
+  <data name="FeelSteady" xml:space="preserve">
+    <value>稳当</value>
+  </data>
+  <data name="FeelQuickSummary" xml:space="preserve">
+    <value>指针一到边缘就展开，离开后很快收起。</value>
+  </data>
+  <data name="FeelBalancedSummary" xml:space="preserve">
+    <value>稍停一下再展开，不容易误触。</value>
+  </data>
+  <data name="FeelSteadySummary" xml:space="preserve">
+    <value>停稳了才展开，离开窗口一会儿也不会收起。</value>
+  </data>
+  <data name="FeelCustomSummary" xml:space="preserve">
+    <value>自定义：在「高级」里调过数值。</value>
+  </data>
+  <data name="MotionOff" xml:space="preserve">
+    <value>关闭</value>
+  </data>
+  <data name="MotionFast" xml:space="preserve">
+    <value>快</value>
+  </data>
+  <data name="MotionMedium" xml:space="preserve">
+    <value>中</value>
+  </data>
+  <data name="MotionSlow" xml:space="preserve">
+    <value>慢</value>
+  </data>
+  <data name="MotionSummary" xml:space="preserve">
+    <value>窗口滑出、滑回的速度。</value>
+  </data>
+  <data name="MotionCustomFormat" xml:space="preserve">
+    <value>自定义时长：{0} ms</value>
+  </data>
+  <data name="CustomPreset" xml:space="preserve">
+    <value>自定义</value>
+  </data>
+  <data name="Feel" xml:space="preserve">
+    <value>手感</value>
+  </data>
+  <data name="Appearance" xml:space="preserve">
+    <value>外观</value>
+  </data>
+  <data name="Advanced" xml:space="preserve">
+    <value>高级</value>
+  </data>
+  <data name="AdvancedHint" xml:space="preserve">
+    <value>延迟、容差、曲线</value>
+  </data>
+  <data name="ManagedSection" xml:space="preserve">
+    <value>已管理</value>
+  </data>
+  <data name="ManagedAppsFooter" xml:space="preserve">
+    <value>把这些应用的窗口拖到屏幕左边或右边，松手就收起；指针移到边缘的图标上会展开。</value>
+  </data>
+  <data name="RunningSection" xml:space="preserve">
+    <value>正在运行</value>
+  </data>
+  <data name="ManageThisApp" xml:space="preserve">
+    <value>管理这个应用</value>
+  </data>
+  <data name="StopManagingThisApp" xml:space="preserve">
+    <value>不再管理</value>
+  </data>
+  <data name="NoOtherRunningApps" xml:space="preserve">
+    <value>没有其他带窗口的应用在运行。</value>
+  </data>
+  <data name="RefreshList" xml:space="preserve">
+    <value>刷新</value>
+  </data>
+</root>

@@ -1,0 +1,585 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://snowyy.de/ledge/animation-experiment.v1.schema.json",
+  "title": "Ledge isolated macOS animation experiment JSONL event",
+  "description": "Each line emitted by AnimationExperimentDriver is one object. Geometry events are WindowServer geometry observations, not pixel or presentation evidence. No real chat/document content is recorded.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event",
+    "timestamp_monotonic_ns"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "animation-experiment.v1"
+    },
+    "event": {
+      "type": "string",
+      "enum": [
+        "target_not_found",
+        "window_candidate",
+        "permission_not_granted",
+        "window_selection_rejected",
+        "identity_bridge_unavailable",
+        "ax_window_not_found",
+        "process_boundary_rejected",
+        "original_position_unavailable",
+        "safe_travel_rejected",
+        "eui_read",
+        "experiment_start",
+        "block_plan",
+        "block_start",
+        "position_write_start",
+        "position_write_end",
+        "ax_position_confirmed",
+        "cgwindow_geometry_sample",
+        "cg_geometry_stability",
+        "block_end",
+        "experiment_abort",
+        "experiment_interrupted",
+        "experiment_end"
+      ]
+    },
+    "timestamp_monotonic_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "window_id": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "target_pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "owner_bundle_identifier": {
+      "const": "com.snowyy.ledge.animation-experiment.target"
+    },
+    "target_bundle_identifier": {
+      "const": "com.snowyy.ledge.animation-experiment.target"
+    },
+    "synthetic_target": {
+      "const": true
+    },
+    "tcc_prompted": {
+      "const": false
+    },
+    "eui_changed": {
+      "const": false
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "warmup_blocks": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "measured_repeats": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "block": {
+      "enum": [
+        "direct_ax",
+        "frame_loop_ax"
+      ]
+    },
+    "write_kind": {
+      "enum": [
+        "direct",
+        "frame_loop",
+        "block_restore",
+        "restore"
+      ]
+    },
+    "block_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "cycle_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "step_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "deadline_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "wait_deadline_offset_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "elapsed_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "skipped_frame_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "repeat_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "warmup": {
+      "type": "boolean"
+    },
+    "curve_progress": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "ax_set_error_code": {
+      "type": "integer"
+    },
+    "accepted": {
+      "type": "boolean"
+    },
+    "status": {
+      "type": "string"
+    },
+    "ax_set_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "readback_attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "readback_limit": {
+      "type": "string"
+    },
+    "requested_position": {
+      "$ref": "#/$defs/point"
+    },
+    "readback_position": {
+      "$ref": "#/$defs/point"
+    },
+    "bounds": {
+      "$ref": "#/$defs/bounds"
+    },
+    "source": {
+      "const": "CGWindowListCopyWindowInfo"
+    },
+    "evidence_kind": {
+      "type": "string"
+    },
+    "geometry_evidence": {
+      "type": "string"
+    },
+    "available": {
+      "type": "boolean"
+    },
+    "sampling_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sampling_interval_limit_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "sampling_limit": {
+      "type": "string"
+    },
+    "geometry_summary": {
+      "$ref": "#/$defs/geometry_summary"
+    },
+    "sampling_summary": {
+      "$ref": "#/$defs/sampling_summary"
+    },
+    "parameters": {
+      "$ref": "#/$defs/parameters"
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/block_run"
+      }
+    },
+    "production_proxy_status": {
+      "const": "not_implemented"
+    },
+    "production_proxy_reason": {
+      "type": "string"
+    },
+    "restore_status": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    },
+    "signal": {
+      "enum": [
+        "SIGINT",
+        "SIGTERM"
+      ]
+    },
+    "driver_pid": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "different_process": {
+      "type": "boolean"
+    },
+    "control_boundary": {
+      "const": "cross_process_ax"
+    },
+    "original_position": {
+      "$ref": "#/$defs/point"
+    },
+    "target_position": {
+      "$ref": "#/$defs/point"
+    },
+    "original_geometry": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/bounds"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "result": {
+      "type": "string"
+    },
+    "scheduler": {
+      "enum": [
+        "monotonic_deadline_loop",
+        "single_ax_write"
+      ]
+    },
+    "curve_scope": {
+      "const": "exploratory_unified_not_production"
+    },
+    "ax_set_status": {
+      "type": "string"
+    },
+    "attribute": {
+      "const": "AXEnhancedUserInterface"
+    },
+    "read_only": {
+      "type": "boolean"
+    },
+    "eui_read_only": {
+      "const": true
+    },
+    "eui_read_status": {
+      "type": "string"
+    },
+    "eui_value": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "eui_ax_error_code": {
+      "type": "integer"
+    },
+    "ax_error_code": {
+      "type": "integer"
+    },
+    "ax_position_confirmed": {
+      "type": "boolean"
+    },
+    "ax_position_confirmation_status": {
+      "type": "string"
+    },
+    "ax_position_confirmation_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "ax_position_confirmation_timeout_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "presentation_claim": {
+      "type": "string"
+    },
+    "restore_barrier_status": {
+      "type": "string"
+    },
+    "valid_for_comparison": {
+      "type": "boolean"
+    },
+    "validity_reason": {
+      "type": "string"
+    },
+    "expected_bounds": {
+      "$ref": "#/$defs/bounds"
+    },
+    "last_geometry": {
+      "$ref": "#/$defs/bounds"
+    },
+    "origin_drift_x_points": {
+      "type": "number"
+    },
+    "origin_drift_y_points": {
+      "type": "number"
+    },
+    "width_drift_points": {
+      "type": "number"
+    },
+    "height_drift_points": {
+      "type": "number"
+    },
+    "geometry_matches_expected": {
+      "type": "boolean"
+    },
+    "dimension_drift_detected": {
+      "type": "boolean"
+    },
+    "stability_status": {
+      "type": "string"
+    },
+    "stability_sample_index": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "confirmed": {
+      "type": "boolean"
+    },
+    "attempts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "consecutive_stable_samples": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "required_consecutive_stable_samples": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "stability_duration_ns": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "stability_timeout_ms": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_width_drift_points": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_height_drift_points": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "point": {
+      "type": "object",
+      "required": [
+        "x",
+        "y"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bounds": {
+      "type": "object",
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "parameters": {
+      "type": "object",
+      "required": [
+        "duration_ms",
+        "distance_points",
+        "frame_rate",
+        "sample_interval_ms",
+        "frame_count",
+        "post_movement_observation_ms",
+        "curve"
+      ],
+      "properties": {
+        "duration_ms": {
+          "const": 250
+        },
+        "distance_points": {
+          "const": 400
+        },
+        "frame_rate": {
+          "const": 60
+        },
+        "sample_interval_ms": {
+          "const": 8
+        },
+        "frame_count": {
+          "const": 15
+        },
+        "post_movement_observation_ms": {
+          "const": 500
+        },
+        "curve": {
+          "const": "easeInOutCubic"
+        },
+        "curve_scope": {
+          "const": "exploratory_unified_not_production"
+        }
+      },
+      "additionalProperties": false
+    },
+    "block_run": {
+      "type": "object",
+      "required": [
+        "cycle_index",
+        "block_index",
+        "block",
+        "warmup",
+        "repeat_index"
+      ],
+      "properties": {
+        "cycle_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "block_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "block": {
+          "enum": [
+            "direct_ax",
+            "frame_loop_ax"
+          ]
+        },
+        "warmup": {
+          "type": "boolean"
+        },
+        "repeat_index": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "geometry_summary": {
+      "type": "object",
+      "properties": {
+        "sample_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "distinct_origins": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_step_points": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "interpretation": {
+          "type": "string"
+        },
+        "initial_width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "initial_height": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "final_width": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "final_height": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "max_width_drift_points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "max_height_drift_points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "dimension_drift_detected": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "sampling_summary": {
+      "type": "object",
+      "properties": {
+        "sample_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total_sampling_duration_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "max_sampling_duration_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "requested_interval_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "sampling_limit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

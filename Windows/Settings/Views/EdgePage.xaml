@@ -1,0 +1,417 @@
+<Page
+    x:Class="Ledge.Settings.Views.EdgePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="Transparent">
+
+    <!--
+        Settings → Edge (2026-10-16 redesign; same structure as macOS EdgeSettingsView):
+        a live stage of the screen edge, then two presets (feel and motion speed), the
+        edge icon's appearance, and everything measured in ms or pt under a collapsed
+        Advanced section. A preset is not stored; it is read back from the values it
+        sets (SettingsViewModel.FeelPreset), so tuning a slider shows "Custom".
+        The stage never touches a real window.
+    -->
+    <StackPanel Style="{StaticResource SettingsPageContentStyle}">
+        <Border Style="{StaticResource SettingsCardStyle}" Padding="12">
+            <StackPanel Spacing="10">
+                <!-- Charcoal / ivory are the app icon's two colours: the one brand surface in Settings.
+                     The border keeps the stage visible against a dark window. -->
+                <Grid x:Name="Stage" Height="132" CornerRadius="10" Background="#FF2B2C2F"
+                      BorderBrush="{ThemeResource SettingsCardBorderBrush}" BorderThickness="1"
+                      SizeChanged="Stage_SizeChanged"
+                      AutomationProperties.Name="{StaticResource EdgePreview}">
+                    <!-- The edge rail stays even when the app icon is hidden; it mirrors the native rail. -->
+                    <Rectangle HorizontalAlignment="Right"
+                               Width="{x:Bind ViewModel.IndicatorRailWidth, Mode=OneWay}"
+                               Opacity="{x:Bind ViewModel.IndicatorOpacity, Mode=OneWay}"
+                               Fill="{x:Bind PreviewBrush(ViewModel.IndicatorUsesCustomColor, ViewModel.IndicatorCustomColor), Mode=OneWay}" />
+
+                    <!-- The pinned-window ring, shown only while pinned and when the setting is on. -->
+                    <Border Width="226" Height="106" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Visibility="{x:Bind TabVisibility(ViewModel.PinnedWindowOutline), Mode=OneWay}">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="StageOutlineShift" />
+                        </Border.RenderTransform>
+                        <Border x:Name="StageOutline" CornerRadius="11" BorderThickness="3" Opacity="0"
+                                BorderBrush="{x:Bind PreviewBrush(ViewModel.IndicatorUsesCustomColor, ViewModel.IndicatorCustomColor), Mode=OneWay}" />
+                    </Border>
+
+                    <!-- Same shape as the native tab: it sits behind the window and hangs off
+                         its outer side, rounded outside and flat against the window. Unpinned
+                         only the peek shows; pinned it extends and takes the accent. -->
+                    <Border x:Name="StagePin" Width="7" Height="24" CornerRadius="7,0,0,7" Opacity="0"
+                            Margin="0,46,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Background="#8CE8E6E1">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="StagePinShift" />
+                        </Border.RenderTransform>
+                        <Grid>
+                            <Border x:Name="StagePinFill" CornerRadius="7,0,0,7" Opacity="0"
+                                    Background="{x:Bind PreviewBrush(ViewModel.IndicatorUsesCustomColor, ViewModel.IndicatorCustomColor), Mode=OneWay}" />
+                            <FontIcon x:Name="StagePinGlyph" Glyph="&#xE840;" FontSize="11" Foreground="White"
+                                      Visibility="Collapsed" />
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="StageWindow" Width="220" Height="100" CornerRadius="8"
+                            HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Background="{ThemeResource SettingsControlBackgroundBrush}"
+                            BorderBrush="#40000000" BorderThickness="1">
+                        <Border.RenderTransform>
+                            <TranslateTransform x:Name="StageWindowShift" />
+                        </Border.RenderTransform>
+                        <StackPanel Orientation="Horizontal" Spacing="14" Margin="0,8,12,0"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" Opacity="0.45">
+                            <FontIcon Glyph="&#xE921;" FontSize="9" />
+                            <FontIcon Glyph="&#xE922;" FontSize="9" />
+                            <FontIcon Glyph="&#xE8BB;" FontSize="9" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="StageIconHost" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,0,8,0"
+                            Visibility="{x:Bind TabVisibility(ViewModel.IndicatorShowTab), Mode=OneWay}">
+                        <Border Width="{x:Bind ViewModel.IndicatorIconSize, Mode=OneWay}"
+                                Height="{x:Bind ViewModel.IndicatorIconSize, Mode=OneWay}"
+                                CornerRadius="{x:Bind IconCorner(ViewModel.IndicatorIconSize), Mode=OneWay}"
+                                Opacity="{x:Bind ViewModel.IndicatorOpacity, Mode=OneWay}"
+                                Background="{x:Bind PreviewBrush(ViewModel.IndicatorUsesCustomColor, ViewModel.IndicatorCustomColor), Mode=OneWay}"
+                                BorderBrush="#59E8E6E1" BorderThickness="1" />
+                    </Border>
+                </Grid>
+
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="PlayButton" Click="Play_Click" Style="{StaticResource SettingsSecondaryButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE768;" FontSize="12" />
+                            <TextBlock x:Name="PlayLabel" Text="{StaticResource PlayExpand}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="PinButton" Grid.Column="1" Click="Pin_Click" IsEnabled="False"
+                            Style="{StaticResource SettingsSecondaryButtonStyle}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon x:Name="PinButtonGlyph" Glyph="&#xE718;" FontSize="12" />
+                            <TextBlock x:Name="PinLabel" Text="{StaticResource KeepOpen}" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Grid.Column="2" Text="{StaticResource StageCaption}" HorizontalAlignment="Right"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Style="{StaticResource SettingsDescriptionStyle}" TextWrapping="NoWrap" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource SettingsGroupStyle}">
+            <StackPanel>
+                <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{StaticResource Feel}" Style="{StaticResource SettingsRowLabelStyle}" />
+                        <TextBlock Text="{Binding FeelSummary}" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <!-- Off-preset values match no item, so the box shows the "Custom" placeholder. -->
+                    <ComboBox Grid.Row="1" ItemsSource="{Binding FeelPresets}"
+                              DisplayMemberPath="DisplayName" SelectedValuePath="Value"
+                              SelectedValue="{Binding FeelPreset, Mode=TwoWay}"
+                              PlaceholderText="{StaticResource CustomPreset}"
+                              HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="180"
+                              AutomationProperties.Name="{StaticResource Feel}"
+                              Style="{StaticResource SettingsComboBoxStyle}" />
+                </Grid>
+                <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="{StaticResource Animation}" Style="{StaticResource SettingsRowLabelStyle}" />
+                        <TextBlock Text="{Binding MotionSummary}" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </StackPanel>
+                    <ComboBox Grid.Row="1" ItemsSource="{Binding MotionPresets}"
+                              DisplayMemberPath="DisplayName" SelectedValuePath="Value"
+                              SelectedValue="{Binding MotionPreset, Mode=TwoWay}"
+                              PlaceholderText="{StaticResource CustomPreset}"
+                              HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="180"
+                              AutomationProperties.Name="{StaticResource Animation}"
+                              Style="{StaticResource SettingsComboBoxStyle}" />
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <StackPanel>
+            <TextBlock Text="{StaticResource Appearance}" Style="{StaticResource SettingsSectionTitleStyle}" />
+            <Border Style="{StaticResource SettingsGroupStyle}">
+                <StackPanel>
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource ShowAppIcon}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource ShowARoundedAppIconWhileStowed}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Row="1"
+                                      IsOn="{Binding IndicatorShowTab, Mode=TwoWay}" HorizontalAlignment="Right"
+                                      AutomationProperties.Name="{StaticResource ShowAppIcon}" />
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource RestingOpacity}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource AffectsOnlyTheRestingEdgeMarker}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0.2" Maximum="1" StepFrequency="0.05" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource RestingOpacity}"
+                                    Value="{Binding IndicatorOpacity, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding IndicatorOpacityLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource IconSize}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource PreviewTheRoundedAppIconSizeAnd}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="24" Maximum="64" StepFrequency="1" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource IconSize}"
+                                    Value="{Binding IndicatorIconSize, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding IndicatorIconSizeLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource UseACustomColor}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource SetOneColorForAppsWithoutAn}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Row="1"
+                                      IsOn="{Binding IndicatorUsesCustomColor, Mode=TwoWay}" HorizontalAlignment="Right"
+                                      AutomationProperties.Name="{StaticResource UseACustomColor}" />
+                    </Grid>
+                    <!-- Like the macOS pane, the color only shows while it is in use. -->
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}"
+                               Visibility="{x:Bind ViewModel.IndicatorUsesCustomColor, Mode=OneWay}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10"
+                          Visibility="{x:Bind ViewModel.IndicatorUsesCustomColor, Mode=OneWay}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource GlobalCustomColor}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource ChooseAPresetOrOpenTheColor}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Button Grid.Row="1" HorizontalAlignment="Right" AutomationProperties.Name="{StaticResource ChooseCustomColor}"
+                                Style="{StaticResource SettingsSecondaryButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Border Width="20" Height="20" CornerRadius="10" BorderThickness="1"
+                                        BorderBrush="{ThemeResource SettingsControlBorderBrush}"
+                                        Background="{x:Bind ColorBrush(ViewModel.IndicatorCustomColor), Mode=OneWay}" />
+                                <TextBlock Text="{StaticResource ChooseColor}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout x:Name="ColorFlyout" Opening="ColorFlyout_Opening">
+                                    <StackPanel Spacing="12" Width="300">
+                                        <TextBlock Text="{StaticResource ChooseColor163}" Style="{StaticResource SettingsSectionTitleStyle}" />
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <Button Background="#0A84FF" Width="32" Height="32" Tag="#0A84FF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Blue}" />
+                                            <Button Background="#FF453A" Width="32" Height="32" Tag="#FF453A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Red}" />
+                                            <Button Background="#FF9F0A" Width="32" Height="32" Tag="#FF9F0A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Orange}" />
+                                            <Button Background="#30D158" Width="32" Height="32" Tag="#30D158" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Green}" />
+                                            <Button Background="#BF5AF2" Width="32" Height="32" Tag="#BF5AF2" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Purple}" />
+                                            <Button Background="#FFFFFF" Width="32" Height="32" Tag="#FFFFFF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource White}" />
+                                            <Button Background="#000000" Width="32" Height="32" Tag="#000000" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Black}" />
+                                        </StackPanel>
+                                        <ColorPicker x:Name="CustomColorPicker" IsAlphaEnabled="False"
+                                                     IsHexInputVisible="True" IsColorChannelTextInputVisible="True"
+                                                     ColorSpectrumShape="Box" AutomationProperties.Name="{StaticResource CustomColorPicker}" />
+                                        <TextBlock Text="{StaticResource OnlyConfirmAppliesChangesCancelOrClick}"
+                                                   Style="{StaticResource SettingsDescriptionStyle}" />
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                                            <Button Content="{StaticResource Cancel}" Click="CancelColor_Click" />
+                                            <Button Content="{StaticResource UseThisColor}" Click="ConfirmColor_Click" Style="{StaticResource AccentButtonStyle}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource PinnedWindowOutlineLabel}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource PinnedWindowOutlineHelp}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Row="1"
+                                      IsOn="{Binding PinnedWindowOutline, Mode=TwoWay}" HorizontalAlignment="Right"
+                                      AutomationProperties.Name="{StaticResource PinnedWindowOutlineLabel}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <!-- Not an Expander: its header chrome differs from every other group on the page.
+             A plain row toggles the panel below, like macOS's 高级 row. -->
+        <Border Style="{StaticResource SettingsGroupStyle}">
+            <StackPanel>
+                <Button Click="AdvancedToggle_Click"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        Background="Transparent" BorderThickness="0" Padding="0,14" CornerRadius="0"
+                        AutomationProperties.Name="{StaticResource Advanced}">
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE76C;" FontSize="11"
+                                  RenderTransformOrigin="0.5,0.5" Foreground="{ThemeResource SettingsSecondaryTextBrush}">
+                            <FontIcon.RenderTransform>
+                                <RotateTransform x:Name="AdvancedChevronRotation" />
+                            </FontIcon.RenderTransform>
+                        </FontIcon>
+                        <TextBlock Grid.Column="1" Text="{StaticResource Advanced}" Style="{StaticResource SettingsRowLabelStyle}" />
+                        <TextBlock x:Name="AdvancedHint" Grid.Column="2" Text="{StaticResource AdvancedHint}"
+                                   VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                    </Grid>
+                </Button>
+                <StackPanel x:Name="AdvancedPanel" Visibility="Collapsed">
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource HoverRevealDelay}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource HowLongThePointerRestsOnAn}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="800" StepFrequency="10" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource HoverRevealDelay}"
+                                    Value="{Binding HoverDelayMs, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding HoverDelayLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource AutomaticCollapseDelay}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource HowLongToWaitAfterThePointer}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="1000" StepFrequency="10" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource AutomaticCollapseDelay}"
+                                    Value="{Binding CollapseDwellMs, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding CollapseDwellLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource HorizontalTolerance}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource HowFarThePointerCanLeaveThe}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="100" StepFrequency="1" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource HorizontalTolerance}"
+                                    Value="{Binding HoverToleranceX, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding HoverToleranceXLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource VerticalTolerance}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource HowFarThePointerCanLeaveThe181}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="100" StepFrequency="1" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource VerticalTolerance}"
+                                    Value="{Binding HoverToleranceY, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding HoverToleranceYLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource MoveDuration}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource SetToToTurnOffWindowMovement}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
+                            <Slider Minimum="0" Maximum="500" StepFrequency="10" MinWidth="0"
+                                    Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
+                                    AutomationProperties.Name="{StaticResource MoveDuration}"
+                                    Value="{Binding SlideDurationMs, Mode=TwoWay}" />
+                            <TextBlock Grid.Column="1" Text="{Binding SlideDurationLabel}" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </Grid>
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{StaticResource AnimationCurve}" Style="{StaticResource SettingsRowLabelStyle}" />
+                            <TextBlock Text="{StaticResource UsesTheEightCurvesSupportedByLedge}" Style="{StaticResource SettingsDescriptionStyle}" />
+                        </StackPanel>
+                        <ComboBox Grid.Row="1" ItemsSource="{Binding AnimationStyles}"
+                                  DisplayMemberPath="DisplayName" SelectedValuePath="Value"
+                                  SelectedValue="{Binding AnimationStyle, Mode=TwoWay}"
+                                  HorizontalAlignment="Right" VerticalAlignment="Center" MinWidth="180"
+                                  AutomationProperties.Name="{StaticResource AnimationCurve}"
+                                  Style="{StaticResource SettingsComboBoxStyle}" />
+                    </Grid>
+                    <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
+                    <!-- One reset, next to the values it restores; it also restores shortcuts, and says so. -->
+                    <Grid SizeChanged="SettingRow_SizeChanged" MinHeight="64" Padding="0,10">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                        <TextBlock Text="{StaticResource RestoreInteractionIndicatorsAndShortcutsKeepStartup}"
+                                   Style="{StaticResource SettingsDescriptionStyle}" VerticalAlignment="Center" />
+                        <Button Grid.Row="1" Content="{StaticResource RestoreDefaults134}" Click="ResetInteraction_Click"
+                                HorizontalAlignment="Right" Style="{StaticResource SettingsSecondaryButtonStyle}" />
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</Page>

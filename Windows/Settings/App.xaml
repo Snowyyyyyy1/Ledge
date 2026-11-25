@@ -1,0 +1,249 @@
+<Application
+    x:Class="Ledge.Settings.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:Microsoft.UI.Xaml.Controls">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <controls:XamlControlsResources />
+            </ResourceDictionary.MergedDictionaries>
+
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#0067C0" />
+                    <SolidColorBrush x:Key="SettingsAccentForegroundBrush" Color="#FFFFFFFF" />
+                    <!-- Root is opaque until MainWindow confirms a system backdrop is active. -->
+                    <SolidColorBrush x:Key="SettingsWindowBackgroundBrush" Color="#FFF4F6F8" />
+                    <!-- The window veil is applied by MainWindow only when Mica is active. -->
+                    <SolidColorBrush x:Key="SettingsContentSurfaceBrush" Color="#00000000" />
+                    <!-- NavigationView exposes these theme resources instead of a PaneBackground property. -->
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#A6EFF2F5" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#A6EFF2F5" />
+                    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="#A6EFF2F5" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#00000000" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#22000000" />
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush" Color="#D0FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#26000000" />
+                    <SolidColorBrush x:Key="SettingsControlBackgroundBrush" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="SettingsControlBorderBrush" Color="#40000000" />
+                    <SolidColorBrush x:Key="SettingsPrimaryTextBrush" Color="#DE000000" />
+                    <SolidColorBrush x:Key="SettingsSecondaryTextBrush" Color="#99000000" />
+                    <SolidColorBrush x:Key="SettingsSubtleBackgroundBrush" Color="#18000000" />
+                    <SolidColorBrush x:Key="SettingsSliderTrackBrush" Color="#65000000" />
+                    <!-- Hairline between rows of one card, lighter than the card border. -->
+                    <SolidColorBrush x:Key="SettingsDividerBrush" Color="#14000000" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#60CDFF" />
+                    <SolidColorBrush x:Key="SettingsAccentForegroundBrush" Color="#FF003044" />
+                    <!-- Root is opaque until MainWindow confirms a system backdrop is active. -->
+                    <SolidColorBrush x:Key="SettingsWindowBackgroundBrush" Color="#FF1B1F25" />
+                    <SolidColorBrush x:Key="SettingsContentSurfaceBrush" Color="#00000000" />
+                    <!-- Keep the pane visibly separated from the content on every backdrop. -->
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#00000000" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#33FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush" Color="#C4272E36" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#52FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsControlBackgroundBrush" Color="#D03A424C" />
+                    <SolidColorBrush x:Key="SettingsControlBorderBrush" Color="#70FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsPrimaryTextBrush" Color="#F7FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsSecondaryTextBrush" Color="#B8FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsSubtleBackgroundBrush" Color="#B8181D23" />
+                    <SolidColorBrush x:Key="SettingsSliderTrackBrush" Color="#80687480" />
+                    <SolidColorBrush x:Key="SettingsDividerBrush" Color="#1FFFFFFF" />
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Default">
+                    <SolidColorBrush x:Key="SettingsAccentBrush" Color="#60CDFF" />
+                    <SolidColorBrush x:Key="SettingsAccentForegroundBrush" Color="#FF003044" />
+                    <SolidColorBrush x:Key="SettingsWindowBackgroundBrush" Color="#FF1B1F25" />
+                    <SolidColorBrush x:Key="SettingsContentSurfaceBrush" Color="#00000000" />
+                    <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewTopPaneBackground" Color="#A60F141B" />
+                    <SolidColorBrush x:Key="NavigationViewContentBackground" Color="#00000000" />
+                    <SolidColorBrush x:Key="NavigationViewContentGridBorderBrush" Color="#33FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsCardBackgroundBrush" Color="#C4272E36" />
+                    <SolidColorBrush x:Key="SettingsCardBorderBrush" Color="#52FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsControlBackgroundBrush" Color="#D03A424C" />
+                    <SolidColorBrush x:Key="SettingsControlBorderBrush" Color="#70FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsPrimaryTextBrush" Color="#F7FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsSecondaryTextBrush" Color="#B8FFFFFF" />
+                    <SolidColorBrush x:Key="SettingsSubtleBackgroundBrush" Color="#B8181D23" />
+                    <SolidColorBrush x:Key="SettingsSliderTrackBrush" Color="#80687480" />
+                    <SolidColorBrush x:Key="SettingsDividerBrush" Color="#1FFFFFFF" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+
+            <Style x:Key="SettingsCardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SettingsCardBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="24" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinWidth" Value="0" />
+            </Style>
+
+            <!--
+                Edge / System pages (2026-10-12, direction B): one card per section,
+                one row per setting, label on the left and control on the right,
+                like the grouped macOS Form. Rows reflow by their own width
+                (SettingRowLayout), not by the window width.
+            -->
+            <Style x:Key="SettingsGroupStyle" TargetType="Border">
+                <Setter Property="Background" Value="{ThemeResource SettingsCardBackgroundBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingsCardBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16,4" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinWidth" Value="0" />
+            </Style>
+
+            <Style x:Key="SettingsRowLabelStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="SettingsRowSeparatorStyle" TargetType="Rectangle">
+                <Setter Property="Height" Value="1" />
+                <Setter Property="Fill" Value="{ThemeResource SettingsCardBorderBrush}" />
+                <Setter Property="Opacity" Value="0.6" />
+            </Style>
+
+            <Style x:Key="SettingsPageScrollViewerStyle" TargetType="ScrollViewer">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Top" />
+                <Setter Property="VerticalScrollMode" Value="Enabled" />
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+                <Setter Property="HorizontalScrollMode" Value="Disabled" />
+                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+                <Setter Property="IsTabStop" Value="False" />
+            </Style>
+
+            <!--
+                MainWindow owns the constrained scrolling column and page title.
+                Pages only supply vertically flowing content, without nested
+                scroll regions or another independent centering/margin rule.
+            -->
+            <Style x:Key="SettingsPageContentStyle" TargetType="StackPanel">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Spacing" Value="20" />
+            </Style>
+
+            <Style x:Key="SettingsRowPanelStyle" TargetType="StackPanel">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="MinHeight" Value="56" />
+                <Setter Property="Spacing" Value="8" />
+            </Style>
+
+            <Style x:Key="AccentButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource SettingsAccentBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource SettingsAccentForegroundBrush}" />
+                <Setter Property="Padding" Value="18,9" />
+                <Setter Property="MinHeight" Value="38" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+            </Style>
+
+            <Style x:Key="SettingsSectionTitleStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="16" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,0,0,8" />
+            </Style>
+
+            <Style x:Key="SettingsDescriptionStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{ThemeResource SettingsSecondaryTextBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+
+            <Style x:Key="SettingsSecondaryButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="{ThemeResource SettingsSubtleBackgroundBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource SettingsPrimaryTextBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingsControlBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="14,8" />
+                <Setter Property="MinHeight" Value="36" />
+            </Style>
+
+            <!-- Borderless icon button for list rows (add, remove, refresh); the
+                 default template still darkens it on hover and press. -->
+            <Style x:Key="SettingsIconButtonStyle" TargetType="Button">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Padding" Value="8" />
+                <Setter Property="MinWidth" Value="32" />
+                <Setter Property="MinHeight" Value="32" />
+            </Style>
+
+            <!-- An app row's indicator colour: a swatch alone, the value in its tooltip,
+                 so a list of defaults does not read as a column of buttons. -->
+            <Style x:Key="SettingsSwatchButtonStyle" TargetType="Button" BasedOn="{StaticResource SettingsIconButtonStyle}">
+                <Setter Property="Padding" Value="6" />
+            </Style>
+
+            <Style x:Key="SettingsSliderStyle" TargetType="Slider">
+                <Setter Property="Foreground" Value="{ThemeResource SettingsAccentBrush}" />
+                <Setter Property="Background" Value="{ThemeResource SettingsSliderTrackBrush}" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+                <Setter Property="MinHeight" Value="32" />
+            </Style>
+
+            <!--
+                WinUI's default input surfaces can resolve to an opaque light
+                brush when an unpackaged desktop app starts with the system
+                theme set to Default. Keep the settings surface coherent with
+                the system backdrop and make the light/dark choice explicit through
+                the semantic resources above.
+            -->
+            <Style x:Key="SettingsTextBoxStyle" TargetType="TextBox">
+                <Setter Property="Background" Value="{ThemeResource SettingsControlBackgroundBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource SettingsPrimaryTextBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingsControlBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Padding" Value="12,7" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+
+            <Style x:Key="SettingsComboBoxStyle" TargetType="ComboBox">
+                <Setter Property="Background" Value="{ThemeResource SettingsControlBackgroundBrush}" />
+                <Setter Property="Foreground" Value="{ThemeResource SettingsPrimaryTextBrush}" />
+                <Setter Property="BorderBrush" Value="{ThemeResource SettingsControlBorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="MinWidth" Value="140" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="12,0" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+
+            <Style TargetType="TextBox">
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="12,7" />
+            </Style>
+
+            <!-- The row label already names the setting, so the switch carries no
+                 on/off text, as on macOS. -->
+            <Style TargetType="ToggleSwitch">
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="OnContent" Value="" />
+                <Setter Property="OffContent" Value="" />
+            </Style>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

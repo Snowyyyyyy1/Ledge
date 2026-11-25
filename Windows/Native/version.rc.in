@@ -1,0 +1,42 @@
+// Generated from Windows/Native/version.rc.in by CMake. Do not edit.
+//
+// WinSparkle reads ProductName / ProductVersion / CompanyName from this
+// VERSIONINFO block to identify the running app, to compare versions against
+// the appcast, and to derive its registry key (HKCU\Software\<Company>\<App>).
+
+#include <windows.h>
+
+// The product mark. A resource script resolves a relative path against the
+// compiler's working directory rather than this file's, so CMake substitutes
+// absolute paths for both the shared id header and the .ico itself; the id must
+// stay identical to Tray.cpp's (ResourceIds.h is the single definition).
+#include "@LEDGE_NATIVE_DIR@/ResourceIds.h"
+LEDGE_ICON_RESOURCE_ID ICON "@LEDGE_ICON_FILE@"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION @LEDGE_VERSION_TUPLE@
+ PRODUCTVERSION @LEDGE_VERSION_TUPLE@
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "Ledge"
+            VALUE "FileDescription", "Ledge Windows"
+            VALUE "FileVersion", "@LEDGE_WINDOWS_VERSION@"
+            VALUE "InternalName", "LedgeNative"
+            VALUE "OriginalFilename", "LedgeNative.exe"
+            VALUE "ProductName", "Ledge"
+            VALUE "ProductVersion", "@LEDGE_WINDOWS_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END

@@ -1,0 +1,170 @@
+# Ledge 自研版工程定义(source of truth;Ledge.xcodeproj 为生成物不入库)
+# 参数依据 PLAN.md §1;工程模式沿革自 fork 阶段验证过的配置(provenance: 自创)
+name: Ledge
+options:
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "15.0"
+settings:
+  base:
+    PRODUCT_BUNDLE_IDENTIFIER: com.snowyy.ledge
+    DEVELOPMENT_TEAM: R483RA86RG
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    SWIFT_VERSION: "6.0"
+    ENABLE_HARDENED_RUNTIME: true
+    CODE_SIGN_ENTITLEMENTS: Ledge.entitlements
+    # Sparkle 比的是 CFBundleVersion(appcast 里的 sparkle:version),不是 ShortVersionString。
+    # 写死一个常量等于"永远没有新版本",而且两个同号的包会让 generate_appcast 直接报错。
+    # 本地构建取默认值 1 无所谓(本地包不进 appcast);CI 用 github.run_number 覆盖,单调递增。
+    CURRENT_PROJECT_VERSION: "1"
+    # EdDSA 公钥由 CI 注入(私钥在 secrets 里,只有 generate_appcast 用得到)。
+    # 本地构建为空 —— UpdaterService 据此判定"这份包不具备更新能力"并停用整条通路,
+    # 而不是带着一个验不了签名的 updater 上路。
+    SPARKLE_PUBLIC_ED_KEY: ""
+packages:
+  # Sparkle 2.9 起原生支持 Markdown 版发布说明(macOS 12+),这是选 2.9 下限的原因之一。
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.9.0
+  # Codex 式授权浮窗(拖 App 图标进权限列表的引导流程,设计见 docs/superpowers/specs/)。
+  # 选它而不是 561★ 的 permiso:后者无 LICENSE,踩 PLAN §0 分发红线。
+  PermissionFlow:
+    url: https://github.com/jaywcjlove/PermissionFlow
+    from: 2.9.0
+targets:
+  Ledge:
+    type: application
+    platform: macOS
+    settings:
+      configs:
+        # Debug 用独立 bundle id。TCC 按 **bundle id + 签名** 认应用(SPEC §9):
+        # 两份同 id 的包只占得住辅助功能列表里的一个位置,装了正式版之后开发构建就再也
+        # 授不上权——列表说"已经加过了",实际记录绑的是另一份签名(2026-08-10 实测撞到)。
+        # 分开之后两者可以各自授权、同时在列表里。
+        #
+        # 顺带把设置也分开了(UserDefaults 按 bundle id 分域),开发时改滑块不再污染正式配置。
+        # 所有权锁**不跟着分**:它的路径与 bundle id 无关,两个版本照旧互斥——
+        # 那正是它存在的理由,同时管同一批窗口会把窗口弄丢。
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.snowyy.ledge.debug
+    dependencies:
+      - package: Sparkle
+      - package: PermissionFlow
+    sources:
+      - path: Sources/Ledge
+      - path: Resources
+        buildPhase: resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleName: Ledge
+        CFBundleDisplayName: Ledge
+        CFBundleIconFile: AppIcon
+        CFBundleShortVersionString: "0.1.32"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSUIElement: true
+        # appcast 发在镜像仓的 GitHub Pages。不用 releases/latest/download/ 那个捷径:
+        # 它解析到最新的**非预发布**,发 beta 时会继续吐旧的稳定版 appcast,
+        # 而本项目是特意区分 prerelease 通道的(scripts/release-channel.sh)。
+        SUFeedURL: https://snowyyyyyy1.github.io/Ledge-releases/appcast.xml
+        SUPublicEDKey: "$(SPARKLE_PUBLIC_ED_KEY)"
+        SUEnableAutomaticChecks: true
+        # 下载在后台自动完成,只在准备好安装时打扰一次 —— 这正是原来缺的那一段。
+        SUAutomaticallyUpdate: true
+        SUScheduledCheckInterval: 604800
+  # 设置界面的无权限渲染入口。理由写在 Tools/PreviewMain.swift 头注:
+  # 调试版 ad-hoc 签名,辅助功能授权撑不过一次重新编译,而设置窗口的两个入口都要权限
+  # 或真实点击——于是"英文界面排得下吗"这类问题只能靠估算,而估算不算观察。
+  # 不进发布:release.yml 只构建 Ledge target。
+  LedgePreview:
+    type: application
+    platform: macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.snowyy.ledge.preview
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        DEVELOPMENT_TEAM: ""
+        ENABLE_HARDENED_RUNTIME: false
+        CODE_SIGN_ENTITLEMENTS: ""
+    dependencies:
+      - package: Sparkle
+      - package: PermissionFlow
+    sources:
+      # 复用全部应用源码 —— 预览的必须是**真的那个 SettingsView**,
+      # 照抄一份出来预览等于预览一个副本,排版问题不一定跟着过来
+      - path: Sources/Ledge
+        excludes: [main.swift]
+      # 必须叫 main.swift:Swift 只允许这个文件名放顶层代码。
+      # 与应用的 Sources/Ledge/main.swift 不冲突——那个在上面被 excludes 排掉了
+      - path: Tools/main.swift
+      - path: Resources
+        buildPhase: resources
+    info:
+      path: PreviewInfo.plist
+      properties:
+        CFBundleName: LedgePreview
+        SUFeedURL: ""
+        SUPublicEDKey: ""
+        SUEnableAutomaticChecks: false
+
+  LedgeTests:
+    type: bundle.unit-test
+    platform: macOS
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: true
+    sources:
+      - path: Tests/LedgeTests
+      # 纯逻辑源文件直接编入测试 target(无副作用模块,免 test host)
+      - path: Sources/Ledge/RescueStore.swift
+      - path: Sources/Ledge/UpdateHandoffStore.swift
+      - path: Sources/Ledge/RescueClaim.swift
+      - path: Sources/Ledge/SnapModel.swift
+      - path: Sources/Ledge/DragTracker.swift
+      - path: Sources/Ledge/ExpandedWatchPolicy.swift
+      - path: Sources/Ledge/IndicatorHoverPolicy.swift
+      - path: Sources/Ledge/FrontYieldPolicy.swift
+      - path: Sources/Ledge/RevealIntentPolicy.swift
+      - path: Sources/Ledge/ExternalReveal.swift
+      - path: Sources/Ledge/FocusOwnership.swift
+      - path: Sources/Ledge/FocusIntentPolicy.swift
+      - path: Sources/Ledge/StowRotation.swift
+      - path: Sources/Ledge/NotificationHitPolicy.swift
+      - path: Sources/Ledge/RelatedSurfacePolicy.swift
+      - path: Sources/Ledge/IconTint.swift
+      - path: Sources/Ledge/StowToggleWindow.swift
+      - path: Sources/Ledge/InstanceLock.swift
+      - path: Sources/Ledge/SettlingWindow.swift
+      - path: Sources/Ledge/ConfigBounds.swift
+      - path: Sources/Ledge/EdgePresets.swift
+      - path: Sources/Ledge/EdgeTerritory.swift
+      - path: Sources/Ledge/WindowAnimationStyle.swift
+      - path: Sources/Ledge/WindowAnimationBackend.swift
+      - path: Sources/Ledge/WindowAnimationBackendPersistence.swift
+      - path: Sources/Ledge/WindowAnimationPathPolicy.swift
+      - path: Sources/Ledge/FrameMotionClassifier.swift
+      - path: Sources/Ledge/EnhancedUIReading.swift
+      - path: Sources/Ledge/AdaptiveFrameWritePolicy.swift
+      - path: Sources/Ledge/WindowSettlePolicy.swift
+      - path: Sources/Ledge/WindowProxyEligibilityPolicy.swift
+      - path: Sources/Ledge/ScreenCaptureFramePolicy.swift
+      - path: Sources/Ledge/WindowProxyFrameHealth.swift
+      - path: Sources/Ledge/AppLanguage.swift
+      - path: Sources/Ledge/CallMetrics.swift
+      - path: Sources/Ledge/CrashReportStore.swift
+      # 迁移到 AppLog 后,测试 target 里的纯逻辑文件也引用它
+      - path: Sources/Ledge/AppLog.swift
+schemes:
+  Ledge:
+    build:
+      targets:
+        Ledge: all
+        LedgeTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - LedgeTests

@@ -1,0 +1,16 @@
+#pragma once
+// Generated from update_config.h.in by CMake. Do not edit.
+//
+// A release build injects the appcast URL and the EdDSA public key via
+// -DLEDGE_UPDATE_APPCAST_URL=... -DLEDGE_UPDATE_EDDSA_PUB_KEY=... . A
+// development / VM build leaves both empty, which disables the update channel
+// (the tray "检查更新" row then reports it is unavailable). This mirrors the
+// macOS UpdaterService gate: an empty Sparkle public key disables the channel.
+
+#ifndef LEDGE_UPDATE_APPCAST_URL
+#define LEDGE_UPDATE_APPCAST_URL "@LEDGE_UPDATE_APPCAST_URL@"
+#endif
+
+#ifndef LEDGE_UPDATE_EDDSA_PUB_KEY
+#define LEDGE_UPDATE_EDDSA_PUB_KEY "@LEDGE_UPDATE_EDDSA_PUB_KEY@"
+#endif

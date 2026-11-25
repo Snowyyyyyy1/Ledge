@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Ledge.Settings</RootNamespace>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Strings.cs" Link="Strings.cs" />
+    <EmbeddedResource Include="../Resources/UiStrings*.resx" Link="Resources/%(Filename)%(Extension)" />
+    <Compile Include="../Models/AppConfig.cs" Link="Models/AppConfig.cs" />
+    <!-- P/Invoke only: compiled here for a type check, never called off Windows. -->
+    <Compile Include="../Models/RunningApplications.cs" Link="Models/RunningApplications.cs" />
+    <Compile Include="../Bridge/INativeBridge.cs" Link="Bridge/INativeBridge.cs" />
+    <Compile Include="../Bridge/NativeBridgeProtocol.cs" Link="Bridge/NativeBridgeProtocol.cs" />
+    <Compile Include="../Bridge/INativeRuntimeEndpoint.cs" Link="Bridge/INativeRuntimeEndpoint.cs" />
+    <Compile Include="../Bridge/NativeBridge.cs" Link="Bridge/NativeBridge.cs" />
+    <Compile Include="../Bridge/NativeRuntimeLifecycle.cs" Link="Bridge/NativeRuntimeLifecycle.cs" />
+    <Compile Include="../Bridge/NativeRuntimeStartupPolicy.cs" Link="Bridge/NativeRuntimeStartupPolicy.cs" />
+    <Compile Include="../ViewModels/SettingsViewModel.cs" Link="ViewModels/SettingsViewModel.cs" />
+  </ItemGroup>
+</Project>

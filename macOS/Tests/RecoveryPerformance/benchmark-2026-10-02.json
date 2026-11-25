@@ -1,0 +1,134 @@
+{
+  "schema": "ledge.performance_evidence.v1",
+  "recorded_at": "2026-10-02",
+  "git_base": "3d9904c498c67295e50dbcf3ab2bda4dd9725b1c",
+  "source_sha256": {
+    "SessionCoordinator+Lifecycle.swift": "bcbf155b4dd58e1dc4b39aed4fde297e043bf2db069d57f88c256da7e00ea6ba",
+    "WindowGeometryDriver.swift": "9c4f2d6231600cee219f15705fd7cdfaab9645946721593f8fd2f54bca700f78",
+    "WindowSurfaces.swift": "b48d371ddf09960ea334617f26149c1dd101d8316ab16b31ccff625ff5067c3c"
+  },
+  "recovery": {
+    "baseline": {
+      "environment": "Version 27.2 (Build 26B5091g)",
+      "healthy_completion_ms": [
+        208.43008332303725,
+        208.51987498463131,
+        208.24258332140744,
+        211.84900001389906,
+        205.36320831160992
+      ],
+      "healthy_median_ms": 208.43008332303725,
+      "scenario": "production runAudit; ordered slow PID 200ms then healthy PID 1ms; 5 runs",
+      "schema": "ledge.recovery.benchmark.v1",
+      "sweep_completion_ms": [
+        208.44849999411963,
+        208.52504167123698,
+        208.24766665464267,
+        211.85687501565553,
+        205.36945833009668
+      ],
+      "sweep_median_ms": 208.44849999411963
+    },
+    "after": {
+      "environment": "Version 27.2 (Build 26B5091g)",
+      "healthy_completion_ms": [
+        2.6927916624117643,
+        2.1602916822303087,
+        1.4222916797734797,
+        1.6665833245497197,
+        2.208958350820467
+      ],
+      "healthy_median_ms": 2.1602916822303087,
+      "race_scenarios_passed": 5,
+      "scenario": "production runAudit; ordered slow PID 200ms then healthy PID 1ms; 5 runs",
+      "schema": "ledge.recovery.benchmark.v1",
+      "sweep_completion_ms": [
+        203.94316667807288,
+        211.4502500044182,
+        208.5579583363142,
+        209.05220831627958,
+        208.88620833284222
+      ],
+      "sweep_median_ms": 208.88620833284222
+    },
+    "interpretation": "Controlled audit delays isolate head-of-line blocking; healthy PID completion improves, whole-sweep completion remains bounded by the slow PID."
+  },
+  "settle": {
+    "asynchronous_total_median_ms": 0.12729165609925985,
+    "asynchronous_total_ms": [
+      0.33020833507180214,
+      0.17404166283085942,
+      0.13391667744144797,
+      0.1430416596122086,
+      0.14620833098888397,
+      0.10083333472721279,
+      0.11170835932716727,
+      0.1475833123549819,
+      2.2680833353661,
+      0.19666666048578918,
+      0.2071666531264782,
+      0.1206250162795186,
+      0.1297083217650652,
+      0.12000001152046025,
+      0.1490833528805524,
+      0.12729165609925985,
+      0.1268749765586108,
+      0.11216665734536946,
+      0.11008334695361555,
+      0.11487500160001218,
+      3.3990416559390724,
+      0.1441249914932996,
+      0.11829167488031089,
+      0.11016667122021317,
+      0.1115833583753556,
+      0.10954166646115482,
+      0.11620833538472652,
+      0.10558334179222584,
+      0.13299999409355223,
+      0.12033333769068122
+    ],
+    "environment": "Version 27.2 (Build 26B5091g)",
+    "native_window_available": true,
+    "race_scenarios_passed": 7,
+    "scenario": "30 alternating production bounds / boundsAsync reads of the same on-screen window",
+    "schema": "ledge.settle_sampling.benchmark.v1",
+    "synchronous_median_ms": 0.10583334369584918,
+    "synchronous_ms": [
+      4.31204165215604,
+      0.11383334640413523,
+      0.14712498523294926,
+      0.09395834058523178,
+      0.10270834900438786,
+      0.10304167517460883,
+      0.09695833432488143,
+      0.10220831609331071,
+      0.12524999328888953,
+      0.2112500078510493,
+      3.227499983040616,
+      0.11454167542979121,
+      0.1128750154748559,
+      0.10158334043808281,
+      0.10583334369584918,
+      0.11408331920392811,
+      0.09441666770726442,
+      0.11316666495986283,
+      0.10008332901634276,
+      0.09808334289118648,
+      0.10183334234170616,
+      0.13587498688139021,
+      0.10912498692050576,
+      0.09416669490747154,
+      0.09329168824478984,
+      0.09429166675545275,
+      0.11754166916944087,
+      0.08833332685753703,
+      0.09974997374229133,
+      0.11362499208189547
+    ]
+  },
+  "limits": [
+    "Recovery delay is injected; this does not measure real application AX response or perceived animation smoothness.",
+    "Native samples read the same existing window without moving or activating it; asynchronous total latency includes dispatch and actor resumption.",
+    "No signed-app interaction, TCC changes, app launches, or releases were performed."
+  ]
+}

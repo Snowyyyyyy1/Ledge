@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 不沙盒:辅助功能要控制别的 App 的窗口,沙盒里做不到 -->
+	<key>com.apple.security.app-sandbox</key>
+	<false/>
+	<!-- AXUIElement 跨进程读写目标 App 的窗口 -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+	<!-- 加固运行时会打开库校验,而库校验按 Team ID 匹配。ad-hoc 签名的进程 **没有** Team ID,
+	     于是加载同样 ad-hoc 的 Sparkle.framework 会被拒:
+	       "mapping process and mapped file (non-platform) have different Team IDs"
+	     (2026-08-11 实测:未签名可加载,ad-hoc+runtime 失败,加上本项后成功)。
+	     这是本项目与 MenuStatus 唯一的签名差异 —— 它没开加固运行时所以撞不到。
+
+	     代价是本进程可加载任意第三方 dylib,这是拿到 Developer ID 之前的必要交换:
+	     另一条路(关掉加固运行时)会撞上 release.yml 里自己那条 flags=.*runtime 断言。
+	     将来 app 与框架用同一 Team ID 签名后,这一项应当删掉。 -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

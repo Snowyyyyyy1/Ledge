@@ -1,0 +1,313 @@
+name: CI
+
+# 每次推 master 都在 CI 的 SDK 上编译并跑全量单测。存在的理由见 PLAN §0.1 ④:
+# runner 的 Xcode/SDK 比本机旧,SCShareableContent 的 Sendable 一类问题
+# **在本机永远不会现形**——原先这类问题要等到打 tag 发版时才暴露,挡的是发版;
+# 挪到每次提交,挡的只是一次 push。
+#
+# 构建参数镜像 release.yml 的 Test 步骤,两边必须一致:CI 钥匙串没有
+# Apple Development 证书,不改签名参数会在编译之前就失败。
+# (INJECT_BASE_ENTITLEMENTS/OTHER_CODE_SIGN_FLAGS 是发布包才需要的,Test 不带。)
+
+on:
+  push:
+    branches: [master]
+    paths-ignore: &docs
+      - '**.md'
+      - LICENSE
+  pull_request:
+    branches: [master]
+    # 纯文档 PR 不触发,所以 Required checks 也不上报。要把它设成分支保护的必需检查,
+    # 得同时给纯文档 PR 配一个同名的占位 job,否则这类 PR 会一直等它、合不进去。
+    paths-ignore: *docs
+  workflow_dispatch:
+
+# PR 只留最新一次。master 每次推送各占一个 group:共用的话,即使不开 cancel-in-progress,
+# 排队的 run 也会被更新的挤掉(一个 group 只留一个 pending),发版就缺了那次提交的完整校验。
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Build and test
+    timeout-minutes: 30
+    # 私有仓库用维护者本机的自建 runner;公开仓库用 GitHub 托管机。
+    # 公开仓库不能用自建 runner:外部 PR 会在维护者的电脑上执行代码。
+    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    # 仓库按平台分目录后,macOS 工程的根是 macOS/。整条 job 的 run: 都在那里执行,
+    # 于是 scripts/、project.yml、xcodebuild 的相对路径与本机开发时逐字一致 ——
+    # 唯一的例外是 .github/(GitHub 只认仓库根),它在下面按 ../ 引用。
+    defaults:
+      run:
+        working-directory: macOS
+    env:
+      # 稳定版 26.6,**不是**本机 xcode-select 指着的 27.0 beta。本文件开头写着这道闸存在的
+      # 理由是「runner 的 Xcode/SDK 比本机旧」;指向同一套工具链的 CI 拦不住它当初被装上时
+      # 要拦的那类问题,只会一路绿着。26.6 < 27-beta 这个序就是这道闸的全部内容,
+      # 而 26.6 ≥ 原先钉的 26.3,tools-version 6.2 的依赖清单照样解析得了(2026-08-18 本机实测)。
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+
+      # 本地化闸:新增 UI 文案缺英文键 = 红,并指出文件:行。曾静默漏过 19 条,
+      # 英文界面原样出中文,只有切到英文逐页看才现形——那类哑失败在这里变响。
+      # 放在最前:纯 python 几秒钟,失败得早比失败得晚好。
+      - name: Check localization coverage
+        run: python3 scripts/check-localization.py
+
+      # 同理的另一半:裸 print 在发布版进黑洞,用户报问题时拿不出那一行。
+      # 正当例外行尾标 `// print-ok`,豁免要能被 grep 到。
+      - name: Check bare print
+        run: python3 scripts/check-applog.py
+
+      # 轮次闸:await 之后不重校验 generation 就写跨轮次状态。这个缺陷类
+      # 2026-08-16 一天现形六次(expand/collapse/detachInPlace/restoreAndRelease/
+      # reconcileSize/rehome),形状完全一样而表现各不相同,且**不报错不崩溃**——
+      # 表现是"状态说收好了、没有看守、窗口没动"。豁免行尾标 `// gen-ok`。
+      - name: Check generation gate
+        run: python3 scripts/check-generation-gate.py
+
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+
+      - name: Generate project
+        run: xcodegen generate --quiet
+
+      - name: Build settings preview
+        run: |
+          xcodebuild -project Ledge.xcodeproj -scheme LedgePreview -configuration Debug \
+            -derivedDataPath build-preview \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            build
+
+      - name: Test
+        run: |
+          xcodebuild -project Ledge.xcodeproj -scheme Ledge -configuration Debug \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            test
+
+  # 这些 runner 编译真实生产源码的关键流程,覆盖无 App host 时的竞态与调度。
+  # 它们不是 xcodebuild test 的重复调用;任何一个失败都会阻断 CI。
+  # 全部挤在一台自建 runner 上,拆成 matrix 只会互相排队,所以合进一个 job 并行跑,
+  # 清单在 .github/scripts/run-headless.py。
+  headless:
+    name: Headless runners
+    timeout-minutes: 15
+    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    defaults:
+      run:
+        working-directory: macOS
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run headless production-flow runners
+        run: python3 -B ../.github/scripts/run-headless.py
+
+  # 与 windows_settings 共用不到任何构建产物,分两台机器并行。
+  windows:
+    name: Windows x64 build and tests
+    # GitHub 托管机在私有仓库里按分钟计费，只在公开仓库上跑。
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_ROLL_FORWARD: LatestPatch
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch pinned Microsoft Detours
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $detours = Join-Path $env:RUNNER_TEMP 'detours'
+          $pin = 'adb07604aa56508448b95bf037c2a6d0d3b6831a'
+          & git clone --no-checkout --filter=blob:none https://github.com/microsoft/Detours.git $detours
+          if ($LASTEXITCODE -ne 0) { throw 'Detours clone failed' }
+          & git -C $detours fetch --depth 1 origin $pin
+          if ($LASTEXITCODE -ne 0) { throw 'Detours fetch failed' }
+          & git -C $detours -c core.autocrlf=false checkout --detach $pin
+          if ($LASTEXITCODE -ne 0) { throw 'Detours checkout failed' }
+
+      - name: Build Native, runtime, hook and tests
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = Join-Path $env:RUNNER_TEMP 'ledge-windows-build'
+          $detours = Join-Path $env:RUNNER_TEMP 'detours'
+          & cmake -S Windows -B $build -G 'Visual Studio 17 2022' -A x64 `
+            -DBUILD_TESTING=ON -DLEDGE_BUILD_TASKBAR_HOOK=ON "-DDETOURS_SOURCE_DIR=$detours"
+          if ($LASTEXITCODE -ne 0) { throw 'Windows CMake configure failed' }
+          & cmake --build $build --config Release --parallel 2
+          if ($LASTEXITCODE -ne 0) { throw 'Windows CMake build failed' }
+          foreach ($artifact in @('Native/Release/LedgeNative.exe', 'Native/Release/LedgeNative.dll',
+                                  'TaskbarHookAdapter/Release/LedgeTaskbarHook.dll')) {
+            if (-not (Test-Path (Join-Path $build $artifact))) { throw "Missing $artifact" }
+          }
+          $listing = & ctest --test-dir $build -C Release --show-only=json-v1
+          if ($LASTEXITCODE -ne 0) { throw 'CTest registration query failed' }
+          $names = (($listing -join "`n") | ConvertFrom-Json).tests.name
+          foreach ($expected in @('ledge_core_tests', 'ledge_foreground_target_tests',
+              'ledge_reveal_intent_tests', 'ledge_taskbar_intent_tests', 'ledge_update_handoff_store_tests',
+              'ledge_native_config_roundtrip', 'ledge_native_maintenance_policy',
+              'click_policy', 'taskbar_commit_ipc', 'symbol_gate_negative', 'actual_detour_fixture')) {
+            if ($names -notcontains $expected) { throw "Missing CTest registration: $expected" }
+          }
+          & ctest --test-dir $build -C Release --output-on-failure --no-tests=error
+          if ($LASTEXITCODE -ne 0) { throw 'Windows CTest failed' }
+
+      - name: Check Windows source contracts
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($script in @(
+              'Windows/Native/tests/native_runtime_contract_test.py',
+              'Windows/Native/tests/native_runtime_apartment_test.py',
+              'Windows/Native/tests/taskbar_initialization_test.py',
+              'Windows/Native/tests/taskbar_semantic_integration_test.py',
+              'Windows/Native/tests/edge_indicator_visual_contract_test.py',
+              'Windows/Native/tests/pin_control_visual_contract_test.py',
+              'Windows/Native/tests/update_policy_test.py',
+              'Windows/Settings/tests/layout_contract_test.py',
+              'Windows/tools/single_process_packaging_contract_test.py')) {
+            & python -B $script
+            if ($LASTEXITCODE -ne 0) { throw "Source contract failed: $script" }
+          }
+
+  windows_settings:
+    name: Windows Settings build and protocol tests
+    # GitHub 托管机在私有仓库里按分钟计费，只在公开仓库上跑。
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      DOTNET_ROLL_FORWARD: LatestPatch
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Require .NET 8 SDK and runtime
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sdks = & dotnet --list-sdks
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet --list-sdks failed' }
+          $sdk = $sdks | Where-Object { $_ -match '^8\.' } |
+            Sort-Object { [version](($_ -split '\s+')[0]) } | Select-Object -Last 1
+          if (-not $sdk) { throw '.NET 8 SDK missing' }
+          $sdkVersion = ($sdk -split '\s+')[0]
+          @{ sdk = @{ version = $sdkVersion; rollForward = 'disable'; allowPrerelease = $false } } |
+            ConvertTo-Json -Depth 3 | Set-Content global.json -Encoding utf8
+          $selected = & dotnet --version
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet --version failed' }
+          if ($selected.Trim() -ne $sdkVersion) { throw 'Expected pinned .NET 8 SDK' }
+          $runtimes = & dotnet --list-runtimes
+          if ($LASTEXITCODE -ne 0) { throw 'dotnet --list-runtimes failed' }
+          if (-not ($runtimes | Where-Object { $_ -match '^Microsoft.NETCore.App 8\.' })) {
+            throw '.NET 8 runtime missing; major-version roll-forward is not allowed'
+          }
+
+      - name: Build WinUI host without signing
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $project = 'Windows/Settings/Ledge.Settings.csproj'
+          & dotnet restore $project -p:Platform=x64 -r win-x64
+          if ($LASTEXITCODE -ne 0) { throw 'WinUI restore failed' }
+          & dotnet build $project --no-restore -c Release -p:Platform=x64 -r win-x64 `
+            -p:AppxPackageSigningEnabled=false -p:SignAssembly=false -p:GenerateAppxPackageOnBuild=false
+          if ($LASTEXITCODE -ne 0) { throw 'WinUI build failed' }
+
+      - name: Run Settings protocol tests on .NET 8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & dotnet run --project Windows/Settings/tests/Ledge.Settings.ProtocolTests.csproj `
+            --configuration Release --no-launch-profile -p:RollForward=LatestPatch
+          if ($LASTEXITCODE -ne 0) { throw 'Settings protocol tests failed' }
+
+  windows_portable:
+    name: Windows portable production harnesses
+    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test portable Core
+        run: |
+          set -euo pipefail
+          build="$(mktemp -d "$RUNNER_TEMP/ledge-windows-portable.XXXXXX")"
+          cmake -S Windows -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=clang++
+          cmake --build "$build" --parallel
+          ctest --test-dir "$build" --show-only=json-v1 > "$build/tests.json"
+          python3 - "$build/tests.json" <<'PY'
+          import json, sys
+          tests = json.load(open(sys.argv[1]))["tests"]
+          names = {test["name"] for test in tests}
+          expected = {"ledge_core_tests", "ledge_display_boundary_tests", "ledge_window_recovery_tests"}
+          if len(tests) < 18 or not expected <= names:
+              raise SystemExit(f"Incomplete portable CTest registration: {sorted(names)}")
+          PY
+          ctest --test-dir "$build" --output-on-failure --no-tests=error
+      - name: Run unregistered portable production harnesses
+        run: |
+          set -euo pipefail
+          for script in \
+            Windows/Native/tests/foreground_target_resolver_test.py \
+            Windows/Native/tests/app_indicator_color_test.py \
+            Windows/Native/tests/taskbar_coordinator_identity_test.py \
+            Windows/Native/tests/taskbar_toggle_animation_test.py \
+            Windows/Native/tests/pin_geometry_test.py \
+            Windows/Native/tests/explorer_app_identity_test.py \
+            Windows/Native/tests/taskbar_census_filter_test.py \
+            Windows/Native/tests/menu_theme_test.py \
+            Windows/Native/tests/elevated_stow_notice_test.py \
+            Windows/Native/tests/pre_snap_stow_test.py \
+            Windows/Native/tests/shared_seam_stow_test.py \
+            Windows/tools/single_process_packaging_contract_test.py; do
+            python3 -B "$script"
+          done
+
+  # Branch protection should require this one stable check instead of each
+  # dynamically-expanded matrix child. All five validation paths must succeed.
+  required:
+    name: Required checks
+    if: always()
+    needs: [test, headless, windows, windows_settings, windows_portable]
+    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    timeout-minutes: 2
+    steps:
+      - name: Verify required jobs
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+          HEADLESS_RESULT: ${{ needs.headless.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          SETTINGS_RESULT: ${{ needs.windows_settings.result }}
+          PORTABLE_RESULT: ${{ needs.windows_portable.result }}
+          PRIVATE_REPO: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          # 私有仓库不跑两个 Windows 托管任务，它们的 skipped 算通过；公开仓库必须 success。
+          windows_ok() { [[ "$1" == success || ( "$PRIVATE_REPO" == true && "$1" == skipped ) ]]; }
+          if [[ "$TEST_RESULT" != success || "$HEADLESS_RESULT" != success ||
+                "$PORTABLE_RESULT" != success ]] ||
+             ! windows_ok "$WINDOWS_RESULT" || ! windows_ok "$SETTINGS_RESULT"; then
+            echo "Required checks failed: test=$TEST_RESULT headless=$HEADLESS_RESULT windows=$WINDOWS_RESULT settings=$SETTINGS_RESULT portable=$PORTABLE_RESULT" >&2
+            exit 1
+          fi
+          echo "Required checks passed: test=$TEST_RESULT headless=$HEADLESS_RESULT windows=$WINDOWS_RESULT settings=$SETTINGS_RESULT portable=$PORTABLE_RESULT"

@@ -1,0 +1,123 @@
+name: Windows Release
+
+# Building the Windows release: a manual run builds the x64 bundle, signs it
+# (Authenticode), produces the one-click NSIS setup, signs the setup, writes the
+# WinSparkle appcast, uploads the asset to the public mirror repo, and publishes
+# the appcast to its gh-pages branch. ARM64 remains a local/VM build target.
+#
+# The mirror repo (Ledge-releases) is PUBLIC and hosted on GitHub Pages. The
+# update client (WinSparkle, in the installed app) polls the gh-pages appcast
+# anonymously, so no second manifest and no auth are needed. Code and
+# SPEC/PLAN stay in this private repo.
+#
+#   v1.2.3        -> stable
+#   v1.2.3-beta.1 -> prerelease (previews do not point at it)
+#
+# Windows ships on demand; macOS keeps the v* tag trigger. The two platforms are
+# released separately, so a tag cut for the mac must not fire a Windows build
+# from that commit. Both publish to the same mirror repo and the same gh-pages
+# branch, each with its own appcast (appcast.xml / windows-appcast.xml), and
+# each tolerates the other having created the mirror release first.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: >-
+          Version tag to build as (e.g. v0.1.19). Required: the version, the
+          installer name and the appcast entry are all derived from it.
+        required: true
+        type: string
+      dry_run:
+        description: >-
+          Build + sign + generate the appcast but do NOT upload to the mirror
+          repo or publish gh-pages (safe CI validation before a real run).
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MIRROR_REPO: Snowyyyyyy1/Ledge-releases
+
+jobs:
+  build:
+    name: Build, sign, and publish Windows bundle(s)
+    # The x64 hosted runner builds the x64 bundle natively; the orchestrator
+    # imports the VS environment itself. ARM64 is not part of the release.
+    # 发版只在公开仓库进行(托管机在私有仓库里计费)。
+    if: ${{ !github.event.repository.private }}
+    runs-on: windows-2022
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # fetch-depth: 0 so the tag history is available for release tooling.
+          fetch-depth: 0
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Validate single-process packaging contracts
+        shell: pwsh
+        run: python Windows/tools/single_process_packaging_contract_test.py
+
+      - name: Install NSIS
+        run: choco install nsis --no-progress -y
+
+      - name: Compute source dirtiness
+        id: source
+        shell: pwsh
+        run: |
+          $dirty = git status --porcelain
+          if ($dirty) { "dirty=true" >> $env:GITHUB_OUTPUT } else { "dirty=false" >> $env:GITHUB_OUTPUT }
+
+      - name: Fetch pinned Microsoft Detours
+        shell: pwsh
+        run: |
+          $detours = Join-Path $env:RUNNER_TEMP "detours"
+          $pin = "adb07604aa56508448b95bf037c2a6d0d3b6831a"
+          git clone --no-checkout --filter=blob:none https://github.com/microsoft/Detours.git $detours
+          git -C $detours fetch --depth 1 origin $pin
+          # Preserve upstream bytes for the pinned SHA-256 checks.
+          git -C $detours -c core.autocrlf=false checkout --detach $pin
+
+      - name: Publish Windows release
+        shell: pwsh
+        env:
+          LEDGE_SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          LEDGE_SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+          LEDGE_WIN_SIGNING_CERT_P12: ${{ secrets.LEDGE_WIN_SIGNING_CERT_P12 }}
+          LEDGE_WIN_SIGNING_CERT_PASSWORD: ${{ secrets.LEDGE_WIN_SIGNING_CERT_PASSWORD }}
+          LEDGE_RELEASE_TOKEN: ${{ secrets.MIRROR_RELEASE_TOKEN }}
+        run: |
+          $tag = "${{ inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = $env:GITHUB_REF_NAME }
+          $dry = "${{ inputs.dry_run }}"
+          $publishParams = @{
+            MirrorRepo = $env:MIRROR_REPO
+            Tag = $tag
+            Commit = $env:GITHUB_SHA
+            Dirty = "${{ steps.source.outputs.dirty }}"
+            Architectures = "x64"
+            DetoursSourceDir = (Join-Path $env:RUNNER_TEMP "detours")
+          }
+          if ($dry -eq "true") { $publishParams.DryRun = $true }
+          & Windows\tools\Publish-WindowsRelease.ps1 @publishParams
+
+      - name: Upload dry-run installer
+        if: ${{ inputs.dry_run == true }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: LedgeSetup-${{ inputs.tag }}-x64
+          path: Windows/Artifacts/LedgeSetup-*-x64.exe
+          if-no-files-found: error
+          retention-days: 7

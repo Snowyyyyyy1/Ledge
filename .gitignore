@@ -1,0 +1,42 @@
+# ==== macOS(Xcode / xcodegen)====
+# xcodegen 从 project.yml 生成,和 Ledge.xcodeproj 一样是产物。
+# 入库过一次,于是版本号在仓库里停在 0.1.0、project.yml 已经是 0.1.1——
+# 每次 xcodegen 都会重写它,污染 diff,而真正生效的始终是 project.yml(2026-08-11)。
+Ledge.xcodeproj/
+# 同理:两个 Info.plist 的内容由 project.yml 的 info.properties 生成。
+Info.plist
+PreviewInfo.plist
+xcuserdata/
+*.xcuserstate
+
+# ==== 构建目录(两端共用这两条规则)====
+# macOS: build/(derivedData)、build-preview/
+# Windows: Windows/build/、Windows/build-<轮次>-<架构>/、Native/build-mac-check/
+build/
+build-*/
+
+# ==== Windows(CMake / MSBuild / 发布包)====
+# 完整包一个 86MB,一天能出十个。要留哪一个就手动留哪一个,不进历史。
+Windows/Artifacts/
+bin/
+obj/
+.vs/
+
+# ==== 本地产物与散落文件 ====
+Ledge-*.dmg
+Ledge-*.zip
+Ledge-Windows-*/
+*.exe
+# PowerShell 里写错重定向(`> nul`)会在仓库根目录留下一个 0 字节的 nul。
+nul
+.DS_Store
+__pycache__/
+# 设计稿存档(37MB,含多套 .icns/.ico 候选与备份)。选定版本已接入
+# macOS/Resources 与 Windows/Assets,正式生成器是 macOS/scripts/make-icons.py;
+# 存档只留本地,不进历史(2026-11-19)。
+design/
+
+# Claude Code 的 EnterWorktree 把隔离 worktree 建在仓库内部,一个就是 170M+ 的
+# 嵌套检出。不挡住的话它以 ?? 出现在 status 里,git add -A 会把它作为 gitlink
+# 加进索引(2026-08-11,多会话协作时被对方会话抓到)。
+.claude/worktrees/

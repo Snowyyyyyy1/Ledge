@@ -1,0 +1,429 @@
+name: Release
+
+# 推 v* tag 在同一个 runner 上完成构建、打包和 GitHub Release 发布。
+#
+# **Release 建在镜像仓库 Ledge-releases。** 已发布的 App 从它的 gh-pages 读 appcast,
+# 所以发布地址不能变。这个 workflow 只在公开的源码仓库里运行;私有开发仓库跳过它。
+#
+#   v1.2.3          → 正式版,成为 /releases/latest
+#   v1.2.3-beta.1   → 预发布,不移动 /releases/latest
+
+on:
+  push:
+    tags: ['v*']
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MIRROR_REPO: Snowyyyyyy1/Ledge-releases
+
+jobs:
+  build:
+    name: Build and test
+    # GitHub 托管机。公开仓库免费,也不会让外部代码碰到维护者的电脑。
+    # 发版只在公开仓库进行;私有仓库推同名 tag 不会再发一次。
+    if: ${{ !github.event.repository.private }}
+    runs-on: macos-26
+    # 仓库按平台分目录后,macOS 工程的根是 macOS/。整条 job 的 run: 都在那里执行,
+    # 于是 scripts/、project.yml、xcodebuild 的相对路径与本机开发时逐字一致 ——
+    # 唯一的例外是 .github/(GitHub 只认仓库根),它在下面按 ../ 引用。
+    defaults:
+      run:
+        working-directory: macOS
+    env:
+      # 与 ci.yml 同步:稳定版 26.6,不是 27.0 beta。除了保住「CI 的 SDK 比本机旧」那个序
+      # (理由见 ci.yml),发布包还多一条独立的理由——系统框架大量行为按**链接时的 SDK
+      # 版本**分档(linked-on-or-after),拿 beta SDK 链出来的包发给 macOS 15/26 的用户,
+      # 等于让他们去跑一条谁也没测过的分支。deployment target 仍 15。
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    outputs:
+      prerelease: ${{ steps.channel.outputs.prerelease }}
+      version: ${{ steps.channel.outputs.version }}
+      artifact: ${{ steps.package.outputs.name }}
+    steps:
+      # fetch-depth: 0 —— 下面要按上一个 tag 生成变更说明,浅克隆看不到 tag 历史
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # 与 ci.yml 同一道本地化闸。tag 并不强制指向跑过 CI 的提交,而发出去的包
+      # 收不回——守出货口的闸重复一份,与 release-channel/entitlements 同一姿态。
+      - name: Check localization coverage
+        run: python3 scripts/check-localization.py
+
+      - name: Check bare print
+        run: python3 scripts/check-applog.py
+
+      - name: Check generation gate
+        run: python3 scripts/check-generation-gate.py
+
+      # tag 与 project.yml 的 CFBundleShortVersionString 必须一致。不一致会发出一个名为
+      # v0.2.0、内部版本号却是 0.1.0 的包,而更新检查比的是内部版本号——装上去仍提示有新版。
+      - name: Determine release channel
+        id: channel
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: ./scripts/release-channel.sh "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+
+      # 两把钥匙必须成对:公钥编进 app,私钥签 appcast。只配一半的后果是静默的——
+      # generate_appcast 发现两者对不上只打一行 warning,然后产出**没有签名**的 appcast,
+      # 而 Sparkle 客户端会拒收未签名的更新。宁可在这里停。
+      - name: Validate Sparkle secrets
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+          PUBLIC_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          if [ -z "$PRIVATE_KEY" ] || [ -z "$PUBLIC_KEY" ]; then
+            echo "::error::SPARKLE_PRIVATE_ED_KEY 与 SPARKLE_PUBLIC_ED_KEY 必须同时配置(见 scripts/sparkle-keys.sh)"
+            exit 1
+          fi
+
+      # 变更说明在**这里**生成:release job 跑在镜像仓上下文,那边只有一个 README,
+      # `--generate-notes` 什么也生成不出来。安装说明每次都要,和变更列表拼在一起。
+      - name: Compose release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          set -euo pipefail
+          PREV="$(git describe --tags --abbrev=0 "${GITHUB_REF_NAME}^" 2>/dev/null || true)"
+          CURATED="../.github/release-notes/${GITHUB_REF_NAME}.md"
+          {
+            # 这份说明会**原样嵌进 Sparkle 的更新弹窗**(--embed-release-notes)。
+            # git log 直出只在提交数很少时读得通:v0.1.6 是 3 个提交,v0.1.7 是 62 个,
+            # 其中大半是"某个跨轮次状态少了一道闸"这类内部不变量——用户点开"有什么新变化"
+            # 看到六十行英文工程散文,等于没有说明。所以有人写了就用人写的,
+            # 没写才回落到 git log(小版本仍然不必为此写一份)。
+            if [ -f "$CURATED" ]; then
+              cat "$CURATED"
+            elif [ -n "$PREV" ]; then
+              echo "## 自 $PREV 以来"
+              echo
+              git log --no-merges --pretty='- %s' "$PREV..${GITHUB_REF_NAME}"
+            else
+              echo "## 首个版本"
+            fi
+            echo
+            # 安装说明里要写出真实的资产名,而资产名现在带版本号(appcast 靠它推导 tag)
+            sed "s/@VERSION@/${GITHUB_REF_NAME#v}/g" ../.github/release-notes-footer.md
+          } > notes.md
+          cat notes.md
+
+      # create-dmg 要的是 andreyvit 那个 bash 版(homebrew 里就是它),
+      # 不是 npm 上同名的 Node 包 —— 两者参数完全不同,详见 scripts/make-dmg.sh
+      - name: Install XcodeGen and create-dmg
+        run: brew install xcodegen create-dmg
+
+      - name: Generate project
+        run: xcodegen generate --quiet
+
+      # CI 的钥匙串里没有 Apple Development 证书,而 project.yml 写死了它和 DEVELOPMENT_TEAM,
+      # 自动签名会在编译之前就失败。ad-hoc 签名("-")仍然满足加固运行时,
+      # 私有 CGS/SLS 符号也照常经 dlsym 解析(PLAN §0.1 ③ 的结论在 ad-hoc 下复验)。
+      #
+      # **构建 ad-hoc,发布身份不是。**下面的 Re-sign 步骤会用仓库常驻的自签证书整体重签,
+      # 让签名的指定要求从 cdhash(逐构建变,TCC 每次更新吊销辅助功能)换成证书锚定
+      # (跨版本稳定,授权保持;2026-08-15 实验与 Sparkle 两跳实测,SPEC §15)。
+      # Gatekeeper 部分不变:没有公证,首次打开要走系统设置「仍要打开」
+      # (macOS 15 已移除右键→打开旁路),README 需要写明。
+      - name: Test
+        run: |
+          xcodebuild -project Ledge.xcodeproj -scheme Ledge -configuration Debug \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            test
+
+      # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO:Xcode 默认会往签名里塞 get-task-allow,
+      # 那是"允许调试器附加"。对一个持有辅助功能权限的 App,发布版带着它等于把
+      # 内存读取权白送给任何本地进程。实测不关掉的话 Release 包里就有(2026-08-09)。
+      #
+      # 显式打开加固运行时，确保发布包的签名选项一致。
+      # CURRENT_PROJECT_VERSION → CFBundleVersion,也就是 appcast 里的 sparkle:version。
+      # Sparkle 比的是它,不是 ShortVersionString。run_number 单调递增,满足"新版必须更大";
+      # 用 project.yml 里那个常量 1 的话,更新永远不会被发现。
+      - name: Build Release
+        env:
+          SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+        run: |
+          xcodebuild -project Ledge.xcodeproj -scheme Ledge -configuration Release \
+            -derivedDataPath build-release \
+            CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+            OTHER_CODE_SIGN_FLAGS="--options runtime" \
+            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY}" \
+            build
+
+      # 用稳定的自签证书替换 ad-hoc 的易变身份。TCC 记的是签名的**指定要求**:
+      # ad-hoc 退化成 `cdhash H"…"`(逐构建变)→ 每次更新辅助功能授权被吊销;
+      # 证书签名是 `certificate leaf = H"…"`(证书不变就不变)→ 授权跨版本保持。
+      # 陌生机器也成立:DR 匹配纯靠签名内嵌证书的哈希,用户机器不需要认识这张证书
+      # (2026-08-15 本机四组实验,含删证书后冷启动的"陌生机器"模拟;Sparkle 的
+      # ad-hoc→证书跃迁与证书→证书常态更新两跳同日实测通过。方案无 Apple 官方背书,
+      # DTS 推荐 Apple 签发证书,此为本项目自证,过程记 SPEC §15)。
+      #
+      # 为什么不直接让 xcodebuild 用证书签:Xcode 只认"有效身份",而未受信任的自签证书
+      # 在 find-identity 里是 CSSMERR_TP_NOT_TRUSTED;codesign 本身不做这个检查,导入即用。
+      # 构建流程因此一行不动,发布身份在这里事后替换。
+      #
+      # 证书:CN "Ledge Release",RSA-2048,自签 10 年,私钥另存于维护者本机
+      # ~/Documents/Ledge-release-signing/。**换证书 = 换身份 = 所有用户重授权一次**,
+      # 泄漏时也只能这样轮换(自签无吊销机制)——p12 只该活在 secrets 里。
+      - name: Re-sign with release certificate
+        env:
+          CERT_P12_BASE64: ${{ secrets.LEDGE_SIGNING_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.LEDGE_SIGNING_CERT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CERT_P12_BASE64" ] || [ -z "$CERT_PASSWORD" ]; then
+            echo "::error::LEDGE_SIGNING_CERT_P12 与 LEDGE_SIGNING_CERT_PASSWORD 必须同时配置。缺证书发出去的包身份是 cdhash,每次更新都吊销辅助功能授权。"
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/ledge-signing.keychain-db"
+          security create-keychain -p ci "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p ci "$KEYCHAIN"
+          echo "$CERT_P12_BASE64" | base64 -d > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          # codesign 按钥匙串搜索列表找身份,临时钥匙串不进列表就找不到;
+          # partition list 则是私钥的非交互使用许可,少了会卡在授权对话框上
+          # **迁到自建 runner 之后,这一行动的是维护者的日常机器。** 托管 runner 是一次性的,
+          # 搜索列表改了随机器一起消失;本机不是——不还原的话临时钥匙串被清掉后,
+          # 用户的列表里就留着一条指向已不存在文件的项,而且发一次版留一条。
+          # 先把原样存下来,由紧跟着的 if: always() 那步还原。
+          security list-keychains -d user | tr -d ' "' > "$RUNNER_TEMP/keychains.orig"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KEYCHAIN" >/dev/null
+
+          APP=build-release/Build/Products/Release/Ledge.app
+          FW="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
+          # 由内向外,嵌套件逐个点名——布局变了宁可在这里停,也不静默漏签
+          # (--preserve-metadata=entitlements:XPC service 各有自己的 entitlements,
+          # 换身份不该顺手抹掉它们)
+          for item in "$FW/XPCServices/Downloader.xpc" "$FW/XPCServices/Installer.xpc" \
+                      "$FW/Updater.app" "$FW/Autoupdate"; do
+            if [ ! -e "$item" ]; then
+              echo "::error::预期的嵌套代码不存在:$item(Sparkle 布局变了?更新此列表)"
+              exit 1
+            fi
+            codesign --force --sign "Ledge Release" --options runtime \
+              --preserve-metadata=entitlements "$item"
+          done
+          codesign --force --sign "Ledge Release" --options runtime \
+            "$APP/Contents/Frameworks/Sparkle.framework"
+          codesign --force --sign "Ledge Release" --options runtime \
+            --entitlements Ledge.entitlements "$APP"
+
+          # 重签的全部意义在这一行:指定要求必须证书锚定。仍是 cdhash 说明上面静默失效
+          codesign -d -r- "$APP" 2>&1 | grep -q 'certificate leaf' || {
+            echo "::error::重签后指定要求仍不是证书锚定:"
+            codesign -d -r- "$APP" 2>&1 | grep designated || true
+            exit 1
+          }
+          echo "✓ 发布身份:$(codesign -d -r- "$APP" 2>&1 | grep designated)"
+
+      # 把维护者的钥匙串搜索列表放回去,并删掉临时钥匙串。紧挨着重签而不是放在 job 末尾:
+      # 发布身份留在搜索列表里的时间越短越好。if: always() —— 上一步失败时更要还原,
+      # 否则一次失败的发版就在用户机器上留下痕迹,而这种痕迹几周后才会以别的形式现形。
+      - name: Restore keychain search list
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/ledge-signing.keychain-db"
+          if [ -f "$KEYCHAIN" ]; then security delete-keychain "$KEYCHAIN"; fi
+          if [ -s "$RUNNER_TEMP/keychains.orig" ]; then
+            xargs security list-keychains -d user -s < "$RUNNER_TEMP/keychains.orig"
+          fi
+          security list-keychains -d user
+
+      # ditto 而不是 zip:zip 不保留符号链接与扩展属性,解压出来的 .app 会因签名被破坏而打不开。
+      #
+      # 加固运行时与 entitlements 都当场断言,不能只信构建参数——Xcode 会在 ad-hoc 下
+      # 静默关掉前者(见上),而 get-task-allow 是被注入进来的:两者都属于"参数写了、
+      # 结果未必如此"的类型,只有读签名本身才算数。
+      - name: Package
+        id: package
+        env:
+          CHANNEL_VERSION: ${{ steps.channel.outputs.version }}
+        run: |
+          set -euo pipefail
+          APP=build-release/Build/Products/Release/Ledge.app
+          # --deep:包里现在有嵌套代码(Sparkle.framework 及其 Autoupdate / Updater.app /
+          # 两个 XPC service)。不加 --deep 的话嵌套签名坏掉照样"验证通过",而它坏掉的表现是
+          # 更新下载完了装不上——正是这次要修的那个症状。
+          codesign --verify --deep --strict --verbose=2 "$APP"
+
+          codesign -d --verbose=2 "$APP" 2>&1 | grep -q "flags=.*runtime" || {
+            echo "::error::加固运行时没有启用,签名 flags 里没有 runtime"
+            codesign -d --verbose=2 "$APP" 2>&1 | grep -i flags
+            exit 1
+          }
+          if codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q "get-task-allow"; then
+            echo "::error::发布包里带着 get-task-allow(允许调试器附加),不能发出去"
+            exit 1
+          fi
+
+          # 加固姿态的白名单闸门。这个 App 持有辅助功能权限,本地攻击面本就敏感
+          # (PLAN §0.1 记过 get-task-allow 的教训),削弱加固的 entitlement 必须逐个是
+          # 有意加的,不能靠"没人注意到"混进来。
+          ENTS="$(codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -convert json -o - -)"
+
+          # 必须**在**:少了它 app 在用户机器上启动即崩(ad-hoc 没有 Team ID,库校验
+          # 拒绝加载同样 ad-hoc 的 Sparkle.framework)。CI 不启动 app,只能在这里挡。
+          if ! echo "$ENTS" | grep -q '"com.apple.security.cs.disable-library-validation":true'; then
+            echo "::error::缺 disable-library-validation,这个包一启动就会因加载 Sparkle 失败而崩溃"
+            exit 1
+          fi
+
+          # 白名单而不是黑名单:新增任何削弱加固的 cs.* 都会在这里停下,
+          # 而黑名单只能挡住写下它的那天想得到的那几个。
+          UNEXPECTED="$(echo "$ENTS" | tr ',' '\n' \
+            | grep -o '"com\.apple\.security\.cs\.[^"]*"' | tr -d '"' \
+            | grep -v '^com\.apple\.security\.cs\.disable-library-validation$' || true)"
+          if [ -n "$UNEXPECTED" ]; then
+            echo "::error::出现了白名单之外的加固豁免 entitlement:"
+            echo "$UNEXPECTED"
+            echo "确属必要就更新本步骤的白名单,并把理由写进 SPEC §15。"
+            exit 1
+          fi
+
+          # 更新通路的两个哑失败点。都属于"构建照样成功,装到用户机器上才发现更新不了":
+          #   公钥为空 → UpdaterService 判定不可用,整条通路停用;
+          #   框架没嵌进去 → 启动即崩。
+          KEY="$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$APP/Contents/Info.plist" 2>/dev/null || true)"
+          if [ -z "$KEY" ]; then
+            echo "::error::包里的 SUPublicEDKey 是空的,这份构建不具备更新能力"
+            exit 1
+          fi
+          if [ ! -d "$APP/Contents/Frameworks/Sparkle.framework" ]; then
+            echo "::error::Sparkle.framework 没有嵌进 app bundle"
+            exit 1
+          fi
+
+          # 文件名必须带版本号:appcast 是一个目录里放多个包生成的,同名会互相覆盖,
+          # 而 scripts/appcast.py 正是从文件名推导 tag 与发布通道的。
+          VERSION="${CHANNEL_VERSION:-$(sed -n 's/.*CFBundleShortVersionString: *"\(.*\)".*/\1/p' project.yml)}"
+          NAME="Ledge-${VERSION}.dmg"
+          # 换成 DMG:zip 解压出来是个孤零零的 .app,而 DMG 挂载后左边 App、右边
+          # 「应用程序」软链,"要拖进去"这句话由布局自己说完。脚本内部会挂载回读、
+          # 断言签名扛过了往返 —— 那是换包格式唯一可能出事的地方(见 make-dmg.sh)。
+          ./scripts/make-dmg.sh "$APP" "$VERSION" "$NAME"
+          shasum -a 256 "$NAME" | tee "$NAME.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      # appcast 在 macOS runner 上生成:generate_appcast 是 mac 二进制,而且要读包里的
+      # Info.plist 才能定出 sparkle:version 与最低系统版本。
+      #
+      # 只把**既有 appcast** 拉下来当种子,不下载历史安装包 —— 实测 generate_appcast 会
+      # 原样保留旧条目(连同已嵌入的 Markdown 说明),"removed 0 old updates"。
+      # 这样每次发版只处理新包一个,比逐个下载旧包省掉一整段易错的映射逻辑。
+      - name: Build appcast
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SPARKLE_PRIVATE_ED_KEY: ${{ secrets.SPARKLE_PRIVATE_ED_KEY }}
+          ARTIFACT: ${{ steps.package.outputs.name }}
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/appcast"
+          mkdir -p "$WORK"
+          cp "$ARTIFACT" "$WORK/"
+          # 发布说明用同名 .md 落在包旁边,generate_appcast 会把它当作该条目的说明。
+          # 这就是弹窗里 Markdown 真正被渲染的那一步(Sparkle 2.9+,标 sparkle:format="markdown")。
+          cp notes.md "$WORK/Ledge-${VERSION}.md"
+
+          # 首次发布时 Pages 上还没有 appcast,404 是预期内的,不能让它中断。
+          # 先落到临时文件再验一遍能不能解析:半截或空文件混进工作目录会让
+          # generate_appcast 解析失败,而那时的报错完全指不到这里。
+          SEED="$RUNNER_TEMP/seed-appcast.xml"
+          if curl -fsSL "https://snowyyyyyy1.github.io/Ledge-releases/appcast.xml" -o "$SEED" \
+             && python3 -c "import sys,xml.etree.ElementTree as ET; ET.parse(sys.argv[1])" "$SEED"; then
+            cp "$SEED" "$WORK/appcast.xml"
+            echo "▸ 以既有 appcast 为种子,旧条目原样保留"
+          else
+            echo "▸ 尚无可用的既有 appcast,按首次发布处理"
+          fi
+
+          # `find | head` 在 pipefail 下会被 SIGPIPE 打成非零退出,必须兜住
+          GEN="$(find build-release/SourcePackages/artifacts -name generate_appcast -type f | head -1 || true)"
+          if [ -z "$GEN" ]; then
+            echo "::error::找不到 generate_appcast(Sparkle 的 SPM 产物没解析出来?)"
+            exit 1
+          fi
+          # --embed-release-notes:说明以 CDATA 直接嵌进 appcast.xml,不必再单独托管一份 .md。
+          # --maximum-deltas 0:发布 delta 要把 .delta 也传上去并改写 URL,本项目没做。
+          # URL 前缀是占位符,由 appcast.py 按各条目自己的 tag 改写。
+          echo "$SPARKLE_PRIVATE_ED_KEY" | "$GEN" \
+            --ed-key-file - \
+            --maximum-deltas 0 \
+            --embed-release-notes \
+            --download-url-prefix "https://github.com/${MIRROR_REPO}/releases/download/__placeholder__/" \
+            "$WORK"
+
+          python3 scripts/appcast.py --appcast "$WORK/appcast.xml" --repo "$MIRROR_REPO"
+          cp "$WORK/appcast.xml" appcast.xml
+          cat appcast.xml
+
+      # 产物与发布在同一个 runner 上完成,不依赖 GitHub Actions artifact storage。
+      # 该存储有 6–12 小时的配额重算窗口,而 DMG/appcast 本身只需要活到这一步。
+      # github.token 只能写本仓库,而 release 要发到另一个仓库。用 fine-grained PAT 而不是
+      # classic:它可以只对 Ledge-releases 一个仓库开 contents:write,泄露也够不到这里。
+      - name: Create release on mirror
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_RELEASE_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ steps.channel.outputs.prerelease }}
+          ARTIFACT: ${{ steps.package.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::MIRROR_RELEASE_TOKEN 未设置,无法发布到 $MIRROR_REPO"
+            exit 1
+          fi
+          if [ "$PRERELEASE" != "true" ] && [ "$PRERELEASE" != "false" ]; then
+            echo "::error::发布通道未确定(读到 '${PRERELEASE}')"
+            exit 1
+          fi
+
+          if gh release view "$TAG" --repo "$MIRROR_REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ARTIFACT" "$ARTIFACT.sha256" --repo "$MIRROR_REPO" --clobber
+            # 上传不会改 release 元数据,预发布标记与说明都要重新声明一次
+            gh release edit "$TAG" --repo "$MIRROR_REPO" \
+              --prerelease="$PRERELEASE" --notes-file notes.md
+          else
+            gh release create "$TAG" "$ARTIFACT" "$ARTIFACT.sha256" \
+              --repo "$MIRROR_REPO" \
+              --title "Ledge $TAG" \
+              --prerelease="$PRERELEASE" \
+              --notes-file notes.md
+          fi
+
+      # **必须排在 release 创建之后。** appcast 里的下载地址指向刚刚这个 release 的资产,
+      # 先发 appcast 等于在一段时间窗口内让所有客户端拿到 404。
+      # 不用 actions/deploy-pages:它只能发布**本仓库**的 Pages,而 appcast 要落在镜像仓。
+      - name: Publish appcast to mirror Pages
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_RELEASE_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh api "repos/$MIRROR_REPO/branches/gh-pages" >/dev/null 2>&1; then
+            echo "::error::$MIRROR_REPO 没有 gh-pages 分支。先建好它并在 Settings → Pages 指过去。"
+            exit 1
+          fi
+          # 更新既有文件必须带上它当前的 blob sha;首次推送时没有,要省略这个参数
+          SHA="$(gh api "repos/$MIRROR_REPO/contents/appcast.xml?ref=gh-pages" --jq .sha 2>/dev/null || true)"
+          # BSD base64 从 stdin 读取,兼容 macOS runner;不要使用 GNU-only 的 -w0。
+          ARGS=(-X PUT "repos/$MIRROR_REPO/contents/appcast.xml"
+                -f "message=appcast: $TAG"
+                -f "branch=gh-pages"
+                -f "content=$(base64 < appcast.xml | tr -d '\n')")
+          if [ -n "$SHA" ]; then ARGS+=(-f "sha=$SHA"); fi
+          gh api "${ARGS[@]}" --jq '.commit.html_url'

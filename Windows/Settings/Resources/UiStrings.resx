@@ -1,0 +1,707 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <data name="LedgeCouldNotInitializeNNN" xml:space="preserve">
+    <value>Ledge could not initialize.
+
+{0}
+
+</value>
+  </data>
+  <data name="DiagnosticsWereWrittenToLOCALAPPDATALedgeLedge" xml:space="preserve">
+    <value>Diagnostics were written to %LOCALAPPDATA%\Ledge\Ledge.log.</value>
+  </data>
+  <data name="LedgeNativeCouldNotStartNN" xml:space="preserve">
+    <value>The Ledge background app could not start.
+
+{0}
+
+</value>
+  </data>
+  <data name="NativeConfigurationFileWasNotFound" xml:space="preserve">
+    <value>The Ledge configuration file was not found.</value>
+  </data>
+  <data name="SettingsLoadedFromLedgeNativeChangesApply" xml:space="preserve">
+    <value>Changes save automatically and take effect right away.</value>
+  </data>
+  <data name="NotConnectedToLedgeNativeOpenSettings" xml:space="preserve">
+    <value>Not connected to the Ledge background app. Open settings from the tray menu.</value>
+  </data>
+  <data name="ThisSettingsWindowIsNotConnectedTo" xml:space="preserve">
+    <value>This settings window is not connected to the Ledge background app. Open settings from the tray menu.</value>
+  </data>
+  <data name="TheSettingsPayloadExceedsTheNativeCommunication" xml:space="preserve">
+    <value>The settings payload exceeds what Ledge can receive at once.</value>
+  </data>
+  <data name="SendingSettingsToNativeTimedOutOr" xml:space="preserve">
+    <value>Sending settings to the Ledge background app timed out or failed.</value>
+  </data>
+  <data name="NoNativeWindowHandleWasProvided" xml:space="preserve">
+    <value>No Ledge window handle was provided</value>
+  </data>
+  <data name="NativeRejectedTheSettingsPayload" xml:space="preserve">
+    <value>The Ledge background app rejected the settings payload.</value>
+  </data>
+  <data name="TheSettingsWindowClosedBeforeTheNative" xml:space="preserve">
+    <value>The settings window closed before the change was sent to Ledge.</value>
+  </data>
+  <data name="UnknownNativeSettingsResult" xml:space="preserve">
+    <value>Unknown settings result from Ledge.</value>
+  </data>
+  <data name="TheNativeWriteCompletedWhileSettingsClosed" xml:space="preserve">
+    <value>Ledge finished saving while settings closed. The page was not updated.</value>
+  </data>
+  <data name="SendingSettingsToNativeFailed" xml:space="preserve">
+    <value>Sending settings to the Ledge background app failed.</value>
+  </data>
+  <data name="SettingsAppliedButGlobalShortcutsCouldNot" xml:space="preserve">
+    <value>Settings applied, but global shortcuts could not be registered (another app may be using them). Shortcuts are inactive.</value>
+  </data>
+  <data name="SettingsAppliedButTheSystemDidNot" xml:space="preserve">
+    <value>Settings applied, but the system did not accept the startup change. The switch reflects the current system state.</value>
+  </data>
+  <data name="LedgeNativeIsNotReadyOrIs" xml:space="preserve">
+    <value>The Ledge background app is not ready or is exiting. Try again later.</value>
+  </data>
+  <data name="TheTwoActionsNeedDifferentShortcutsChoose" xml:space="preserve">
+    <value>The two actions need different shortcuts. Choose another combination on the Shortcuts page.</value>
+  </data>
+  <data name="GlobalShortcutsCouldNotBeRegisteredAnother" xml:space="preserve">
+    <value>Global shortcuts could not be registered (another app may be using them). Disable them or choose another combination on the Shortcuts page. Other settings were not changed.</value>
+  </data>
+  <data name="TheSystemRefusedTheStartupChangePolicy" xml:space="preserve">
+    <value>The system refused the startup change (policy or security software may prevent it). Other settings were not changed.</value>
+  </data>
+  <data name="TheNativeConfigurationFileCouldNotBe" xml:space="preserve">
+    <value>The Ledge configuration file could not be written. Changes were not saved.</value>
+  </data>
+  <data name="StowedTheWindowThatWasActiveBefore" xml:space="preserve">
+    <value>Stowed the window that was active before settings opened.</value>
+  </data>
+  <data name="NoWindowCanBeStowedItMay" xml:space="preserve">
+    <value>No window can be stowed. It may have closed, or Ledge did not record it.</value>
+  </data>
+  <data name="TheStowResultCouldNotBeConfirmed" xml:space="preserve">
+    <value>The stow result could not be confirmed. The Ledge background app may be outdated or disconnected.</value>
+  </data>
+  <data name="Applications" xml:space="preserve">
+    <value>Applications</value>
+  </data>
+  <data name="ChooseWhichDesktopAppsLedgeCanStow" xml:space="preserve">
+    <value>Choose which desktop apps Ledge can stow automatically when dragged to a screen edge.</value>
+  </data>
+  <data name="Indicators" xml:space="preserve">
+    <value>Indicators</value>
+  </data>
+  <data name="CustomizeTheEdgeMarkerOpacityAndIdentification" xml:space="preserve">
+    <value>Customize the edge marker, opacity and identification colors for stowed windows.</value>
+  </data>
+  <data name="Shortcuts" xml:space="preserve">
+    <value>Shortcuts</value>
+  </data>
+  <data name="LedgeNativeRegistersGlobalShortcutsAgainWhenever" xml:space="preserve">
+    <value>The Ledge background app registers global shortcuts again whenever they change.</value>
+  </data>
+  <data name="General" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="ManageStartupAndTheConnectionToLedge" xml:space="preserve">
+    <value>Manage startup and the connection to the Ledge background app.</value>
+  </data>
+  <data name="Interaction" xml:space="preserve">
+    <value>Interaction</value>
+  </data>
+  <data name="AdjustRevealDelaysAutomaticCollapseAndWindow" xml:space="preserve">
+    <value>Adjust reveal delays, automatic collapse and window animation.</value>
+  </data>
+  <data name="SavingTimedOutOrWasCanceled" xml:space="preserve">
+    <value>Saving timed out or was canceled.</value>
+  </data>
+  <data name="SettingsCouldNotDisconnectTryClosingAgain" xml:space="preserve">
+    <value>Settings could not disconnect. Try closing again later.</value>
+  </data>
+  <data name="TheSettingsWindowCouldNotCloseRestart" xml:space="preserve">
+    <value>The settings window could not close. Restart Ledge.</value>
+  </data>
+  <data name="CustomColorsMustUseRRGGBBFormat" xml:space="preserve">
+    <value>Custom colors must use #RRGGBB format.</value>
+  </data>
+  <data name="InvalidManagedAppPathEnterAnAbsolute" xml:space="preserve">
+    <value>Invalid managed app path: {0}. Enter an absolute drive path or a complete UNC path.</value>
+  </data>
+  <data name="InvalidAppColorOrExecutablePathUse" xml:space="preserve">
+    <value>Invalid app color or executable path: {0}. Use #RRGGBB and an absolute executable path.</value>
+  </data>
+  <data name="NativeConfigurationMustContainExactlyOneVersion" xml:space="preserve">
+    <value>The Ledge configuration must contain exactly one version=1 entry.</value>
+  </data>
+  <data name="NativeConfigurationIsMissingVersion" xml:space="preserve">
+    <value>The Ledge configuration is missing version=1.</value>
+  </data>
+  <data name="Missing" xml:space="preserve">
+    <value>Missing {0}</value>
+  </data>
+  <data name="EmptyFile" xml:space="preserve">
+    <value>Empty file {0}</value>
+  </data>
+  <data name="TheWinUIResourceBundleIsIncompleteSettings" xml:space="preserve">
+    <value>The WinUI resource bundle is incomplete. Settings cannot start safely:</value>
+  </data>
+  <data name="RunLedgeFromItsCompleteBundleInstead" xml:space="preserve">
+    <value>Run Ledge from its complete bundle instead of copying only the EXE. Directory: {0}</value>
+  </data>
+  <data name="LedgeSettingsCouldNotStart" xml:space="preserve">
+    <value>Ledge Settings could not start</value>
+  </data>
+  <data name="TheUICultureIsInvariantAWinUI" xml:space="preserve">
+    <value>The UI culture is invariant. A WinUI MUI satellite cannot be selected.</value>
+  </data>
+  <data name="MissingSatelliteForTheCurrentUICulture" xml:space="preserve">
+    <value>Missing satellite for the current UI culture: {0}/{1}</value>
+  </data>
+  <data name="MissingWinUIMUISatellite" xml:space="preserve">
+    <value>Missing WinUI MUI satellite: {0}/{1}</value>
+  </data>
+  <data name="EmptyWinUIMUISatellite" xml:space="preserve">
+    <value>Empty WinUI MUI satellite: {0}/{1}</value>
+  </data>
+  <data name="TheCurrentUICultureSatelliteIsOutside" xml:space="preserve">
+    <value>The current UI culture satellite is outside the app resource directory: {0}</value>
+  </data>
+  <data name="CouldNotCheckTheCurrentUICulture" xml:space="preserve">
+    <value>Could not check the current UI culture satellite: {0}</value>
+  </data>
+  <data name="CouldNotEnumerateWinUIMUISatellites" xml:space="preserve">
+    <value>Could not enumerate WinUI MUI satellites: {0}</value>
+  </data>
+  <data name="WinUIMUISatellitePathMismatchExpectedCulture" xml:space="preserve">
+    <value>WinUI MUI satellite path mismatch: {0}; expected &lt;culture&gt;/{1}</value>
+  </data>
+  <data name="InvalidWinUIMUISatelliteCultureDirectory" xml:space="preserve">
+    <value>Invalid WinUI MUI satellite culture directory: {0}</value>
+  </data>
+  <data name="EmptyWinUIMUISatellite058" xml:space="preserve">
+    <value>Empty WinUI MUI satellite: {0}</value>
+  </data>
+  <data name="LoadingSettings" xml:space="preserve">
+    <value>Loading settings…</value>
+  </data>
+  <data name="Classic" xml:space="preserve">
+    <value>Classic</value>
+  </data>
+  <data name="Linear" xml:space="preserve">
+    <value>Linear</value>
+  </data>
+  <data name="EaseIn" xml:space="preserve">
+    <value>Ease in</value>
+  </data>
+  <data name="EaseOut" xml:space="preserve">
+    <value>Ease out</value>
+  </data>
+  <data name="SystemDefault" xml:space="preserve">
+    <value>System default</value>
+  </data>
+  <data name="SmoothSpring" xml:space="preserve">
+    <value>Smooth spring</value>
+  </data>
+  <data name="Snappy" xml:space="preserve">
+    <value>Snappy</value>
+  </data>
+  <data name="NotchDrop" xml:space="preserve">
+    <value>Notch drop</value>
+  </data>
+  <data name="ConnectedToLedgeNative" xml:space="preserve">
+    <value>Settings are in sync</value>
+  </data>
+  <data name="NotConnectedToLedgeNative" xml:space="preserve">
+    <value>Not connected to the Ledge background app</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="TheTwoActionsNeedDifferentShortcuts" xml:space="preserve">
+    <value>The two actions need different shortcuts.</value>
+  </data>
+  <data name="NoAppsYetAddAnActiveApp" xml:space="preserve">
+    <value>No apps yet. Pick a running app below, then drag its window to the left or right edge of the screen.</value>
+  </data>
+  <data name="NoRecordedAppsYetStowAWindow" xml:space="preserve">
+    <value>No recorded apps yet. Stow a window using the tray, a shortcut or the button above to list its app here.</value>
+  </data>
+  <data name="NativeSettingsHaveNotLoadedReloadOr" xml:space="preserve">
+    <value>Settings have not loaded from Ledge yet. Reload or reopen settings from the tray.</value>
+  </data>
+  <data name="TheNewlyAddedAppHasNotBeen" xml:space="preserve">
+    <value>The newly added app has not been reloaded. Refresh the app list first.</value>
+  </data>
+  <data name="ApplyOrDiscardCurrentSettingsChangesBefore" xml:space="preserve">
+    <value>Apply or discard current settings changes before adding the active app.</value>
+  </data>
+  <data name="AddingTheActiveApp" xml:space="preserve">
+    <value>Adding the active app…</value>
+  </data>
+  <data name="AddedTheActiveApp" xml:space="preserve">
+    <value>Added the active app.</value>
+  </data>
+  <data name="AddedTheActiveAppOtherChangesMade" xml:space="preserve">
+    <value>Added the active app. Other changes made during the request remain unapplied.</value>
+  </data>
+  <data name="AddedTheActiveAppButTheList" xml:space="preserve">
+    <value>Added the active app, but the list could not refresh: {0}. Reload the app list before applying other changes.</value>
+  </data>
+  <data name="CouldNotAddTheActiveApp" xml:space="preserve">
+    <value>Could not add the active app: {0}</value>
+  </data>
+  <data name="TheAppListIsAlreadyUpTo" xml:space="preserve">
+    <value>The app list is already up to date.</value>
+  </data>
+  <data name="ReloadingTheAppList" xml:space="preserve">
+    <value>Reloading the app list…</value>
+  </data>
+  <data name="TheAppListRefreshedLocalChangesRemain" xml:space="preserve">
+    <value>The app list refreshed. Local changes remain unapplied.</value>
+  </data>
+  <data name="TheAppListRefreshed" xml:space="preserve">
+    <value>The app list refreshed.</value>
+  </data>
+  <data name="CouldNotRefreshTheAppListApply" xml:space="preserve">
+    <value>Could not refresh the app list: {0}. Apply remains locked to protect the newly added app.</value>
+  </data>
+  <data name="AppListDidNotRefresh" xml:space="preserve">
+    <value>{0} (app list did not refresh: {1})</value>
+  </data>
+  <data name="CouldNotStowTheActiveWindow" xml:space="preserve">
+    <value>Could not stow the active window: {0}</value>
+  </data>
+  <data name="ReconnectedToLedgeNativeSyncingPendingChanges" xml:space="preserve">
+    <value>Reconnected to the Ledge background app. Syncing pending changes.</value>
+  </data>
+  <data name="ConnectedToLedgeNative090" xml:space="preserve">
+    <value>Connected to the Ledge background app.</value>
+  </data>
+  <data name="DisconnectedFromLedgeNativeReopenSettingsFrom" xml:space="preserve">
+    <value>Disconnected from the Ledge background app. Reopen settings from the tray.</value>
+  </data>
+  <data name="CouldNotLoadSettingsAutomaticRetriesStopped" xml:space="preserve">
+    <value>Could not load settings: {0}. Automatic retries stopped. Reopen settings from the tray.</value>
+  </data>
+  <data name="CouldNotLoadSettingsRetryingInSeconds" xml:space="preserve">
+    <value>Could not load settings: {0}. Retrying in {1:0} seconds ({2}/{3}).</value>
+  </data>
+  <data name="CouldNotLoadSettingsTryAgainLater" xml:space="preserve">
+    <value>Could not load settings: {0}. Try again later.</value>
+  </data>
+  <data name="NativeSettingsHaveNotLoadedChangesWere" xml:space="preserve">
+    <value>Settings have not loaded from Ledge yet. Changes were not sent to avoid replacing existing configuration with defaults.</value>
+  </data>
+  <data name="TheNewlyAddedAppHasNotBeen096" xml:space="preserve">
+    <value>The newly added app has not been reloaded. Refresh the app list before applying other changes.</value>
+  </data>
+  <data name="SyncingChanges" xml:space="preserve">
+    <value>Syncing changes…</value>
+  </data>
+  <data name="ChangesHaveNotBeenSentOpenSettings" xml:space="preserve">
+    <value>Changes have not been sent. Open settings from the Ledge tray menu.</value>
+  </data>
+  <data name="SettingsSyncedToLedgeNativeAndTook" xml:space="preserve">
+    <value>Settings saved and took effect right away.</value>
+  </data>
+  <data name="EarlierChangesSyncedChangesMadeDuringThe" xml:space="preserve">
+    <value>Earlier changes synced. Changes made during the request will continue syncing automatically.</value>
+  </data>
+  <data name="SettingsAppliedButTheCurrentStartupState" xml:space="preserve">
+    <value>Settings applied, but the current startup state could not be read: {0}. Retry. Further changes will not be sent until it loads.</value>
+  </data>
+  <data name="CouldNotApplySettings" xml:space="preserve">
+    <value>Could not apply settings: {0}</value>
+  </data>
+  <data name="SettingsStayedOpenUnsavedChangesWereKept" xml:space="preserve">
+    <value>Settings stayed open. Unsaved changes were kept. Correct the issue or retry before closing. {0}</value>
+  </data>
+  <data name="InteractionIndicatorAndShortcutDefaultsRestoredSyncing" xml:space="preserve">
+    <value>Interaction, indicator and shortcut defaults restored. Syncing automatically.</value>
+  </data>
+  <data name="ChangesSyncAutomaticallyWhenYouStopEditing" xml:space="preserve">
+    <value>Changes sync automatically when you stop editing.</value>
+  </data>
+  <data name="UseDefault" xml:space="preserve">
+    <value>Use default</value>
+  </data>
+  <data name="AppSpecificColorsTakePriorityOtherApps" xml:space="preserve">
+    <value>App-specific colors take priority. Other apps use the global color or their icon color.</value>
+  </data>
+  <data name="Confirm" xml:space="preserve">
+    <value>Confirm</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="RetryNow" xml:space="preserve">
+    <value>Retry now</value>
+  </data>
+  <data name="ReloadAppList" xml:space="preserve">
+    <value>Reload app list</value>
+  </data>
+  <data name="ApplyPendingChangesFirstSoAddingAn" xml:space="preserve">
+    <value>Apply pending changes first so adding an app does not overwrite your edits.</value>
+  </data>
+  <data name="IfAddingSucceedsButRefreshFailsApply" xml:space="preserve">
+    <value>The app you just added has not been read back yet. Reload the app list before changing other settings.</value>
+  </data>
+  <data name="SetAppIndicatorColor" xml:space="preserve">
+    <value>Set app indicator color</value>
+  </data>
+  <data name="PreviouslyStowedApps" xml:space="preserve">
+    <value>Previously stowed apps</value>
+  </data>
+  <data name="TheseAppsWereStowedExplicitlyUsingThe" xml:space="preserve">
+    <value>These apps were stowed with the tray or a shortcut but are not managed, so dragging them to an edge does not stow them. Only their edge color is set here.</value>
+  </data>
+  <data name="SetPreviouslyStowedAppIndicatorColor" xml:space="preserve">
+    <value>Set previously stowed app indicator color</value>
+  </data>
+  <data name="StartAtLogin" xml:space="preserve">
+    <value>Start at login</value>
+  </data>
+  <data name="LedgeNativeManagesTheCurrentUserS" xml:space="preserve">
+    <value>Run Ledge in the background after you sign in to Windows.</value>
+  </data>
+  <data name="RestoreDefaults" xml:space="preserve">
+    <value>Restore defaults</value>
+  </data>
+  <data name="ResetInteractionSettings" xml:space="preserve">
+    <value>Reset interaction settings</value>
+  </data>
+  <data name="RestoreInteractionIndicatorsAndShortcutsKeepStartup" xml:space="preserve">
+    <value>Restore interaction, indicators and shortcuts. Keep startup and language preferences.</value>
+  </data>
+  <data name="RestoreDefaults134" xml:space="preserve">
+    <value>Restore defaults</value>
+  </data>
+  <data name="GlobalShortcuts" xml:space="preserve">
+    <value>Global shortcuts</value>
+  </data>
+  <data name="RevealCurrentWindow" xml:space="preserve">
+    <value>Reveal current window</value>
+  </data>
+  <data name="ExpandTheCurrentlyManagedWindowOrToggle" xml:space="preserve">
+    <value>Expand the currently managed window, or toggle it if already expanded.</value>
+  </data>
+  <data name="RevealCurrentWindowShortcut" xml:space="preserve">
+    <value>Reveal current window shortcut</value>
+  </data>
+  <data name="StowOrToggleActiveWindow" xml:space="preserve">
+    <value>Stow or toggle active window</value>
+  </data>
+  <data name="StowTheActiveWindowAtTheNearest" xml:space="preserve">
+    <value>Stow the active window at the nearest edge, or toggle its state.</value>
+  </data>
+  <data name="StowOrToggleActiveWindowShortcut" xml:space="preserve">
+    <value>Stow or toggle active window shortcut</value>
+  </data>
+  <data name="AppearancePreview" xml:space="preserve">
+    <value>Appearance preview</value>
+  </data>
+  <data name="PreviewTheRoundedAppIconSizeAnd" xml:space="preserve">
+    <value>Sets the side length of the rounded app icon while stowed.</value>
+  </data>
+  <data name="DesktopEdge" xml:space="preserve">
+    <value>Desktop edge</value>
+  </data>
+  <data name="CustomModePreviewsTheSelectedColorIcon" xml:space="preserve">
+    <value>Custom mode previews the selected color. Icon-color mode uses blue as an example. Icon sizes use logical pixels and scale with the display.</value>
+  </data>
+  <data name="EdgeMarker" xml:space="preserve">
+    <value>Edge marker</value>
+  </data>
+  <data name="ShowAppIcon" xml:space="preserve">
+    <value>Show app icon</value>
+  </data>
+  <data name="ShowARoundedAppIconWhileStowed" xml:space="preserve">
+    <value>Show a rounded app icon while stowed. When off, the edge rail stays and still expands the window on hover.</value>
+  </data>
+  <data name="Opacity" xml:space="preserve">
+    <value>Opacity</value>
+  </data>
+  <data name="AffectsOnlyTheRestingEdgeMarker" xml:space="preserve">
+    <value>It still lights up on hover and while pinned; this sets how quiet it is the rest of the time.</value>
+  </data>
+  <data name="RestingOpacity" xml:space="preserve">
+    <value>Resting opacity</value>
+  </data>
+  <data name="IconSize" xml:space="preserve">
+    <value>Icon size</value>
+  </data>
+  <data name="AdjustTheRoundedAppIconSizeWhile" xml:space="preserve">
+    <value>Adjust the rounded app icon size while stowed.</value>
+  </data>
+  <data name="Colors" xml:space="preserve">
+    <value>Colors</value>
+  </data>
+  <data name="UseACustomColor" xml:space="preserve">
+    <value>Use a custom color</value>
+  </data>
+  <data name="SetOneColorForAppsWithoutAn" xml:space="preserve">
+    <value>Set one color for apps without an individual color. Otherwise use the app icon color. Individual colors on the Applications page take priority.</value>
+  </data>
+  <data name="GlobalCustomColor" xml:space="preserve">
+    <value>Global custom color</value>
+  </data>
+  <data name="ChooseAPresetOrOpenTheColor" xml:space="preserve">
+    <value>Choose a preset or open the color picker. Confirm to apply it to indicators without an individual color. Opacity uses the setting above.</value>
+  </data>
+  <data name="ChooseCustomColor" xml:space="preserve">
+    <value>Choose custom color</value>
+  </data>
+  <data name="ChooseColor" xml:space="preserve">
+    <value>Choose color…</value>
+  </data>
+  <data name="ChooseColor163" xml:space="preserve">
+    <value>Choose color</value>
+  </data>
+  <data name="Blue" xml:space="preserve">
+    <value>Blue</value>
+  </data>
+  <data name="Red" xml:space="preserve">
+    <value>Red</value>
+  </data>
+  <data name="Orange" xml:space="preserve">
+    <value>Orange</value>
+  </data>
+  <data name="Green" xml:space="preserve">
+    <value>Green</value>
+  </data>
+  <data name="Purple" xml:space="preserve">
+    <value>Purple</value>
+  </data>
+  <data name="White" xml:space="preserve">
+    <value>White</value>
+  </data>
+  <data name="Black" xml:space="preserve">
+    <value>Black</value>
+  </data>
+  <data name="CustomColorPicker" xml:space="preserve">
+    <value>Custom color picker</value>
+  </data>
+  <data name="OnlyConfirmAppliesChangesCancelOrClick" xml:space="preserve">
+    <value>Only Confirm applies changes. Cancel or click outside to keep the current color.</value>
+  </data>
+  <data name="UseThisColor" xml:space="preserve">
+    <value>Use this color</value>
+  </data>
+  <data name="RevealAndCollapse" xml:space="preserve">
+    <value>Reveal and collapse</value>
+  </data>
+  <data name="HoverRevealDelay" xml:space="preserve">
+    <value>Hover reveal delay</value>
+  </data>
+  <data name="HowLongThePointerRestsOnAn" xml:space="preserve">
+    <value>How long the pointer rests on an edge indicator before revealing a window.</value>
+  </data>
+  <data name="AdvancedHoverSettings" xml:space="preserve">
+    <value>Advanced hover settings</value>
+  </data>
+  <data name="HorizontalTolerance" xml:space="preserve">
+    <value>Horizontal tolerance</value>
+  </data>
+  <data name="HowFarThePointerCanLeaveThe" xml:space="preserve">
+    <value>How far the pointer can leave the trigger region horizontally.</value>
+  </data>
+  <data name="VerticalTolerance" xml:space="preserve">
+    <value>Vertical tolerance</value>
+  </data>
+  <data name="HowFarThePointerCanLeaveThe181" xml:space="preserve">
+    <value>How far the pointer can leave the trigger region vertically.</value>
+  </data>
+  <data name="AutomaticCollapseDelay" xml:space="preserve">
+    <value>Automatic collapse delay</value>
+  </data>
+  <data name="HowLongToWaitAfterThePointer" xml:space="preserve">
+    <value>How long to wait after the pointer leaves the safe area before collapsing.</value>
+  </data>
+  <data name="Animation" xml:space="preserve">
+    <value>Animation</value>
+  </data>
+  <data name="MoveDuration" xml:space="preserve">
+    <value>Move duration</value>
+  </data>
+  <data name="SetToToTurnOffWindowMovement" xml:space="preserve">
+    <value>Set to 0 to turn off window movement animation.</value>
+  </data>
+  <data name="AnimationCurve" xml:space="preserve">
+    <value>Animation curve</value>
+  </data>
+  <data name="UsesTheEightCurvesSupportedByLedge" xml:space="preserve">
+    <value>How the window speeds up and slows down as it expands and collapses.</value>
+  </data>
+  <data name="SettingsWindowTitle" xml:space="preserve">
+    <value>Ledge Settings</value>
+  </data>
+  <data name="UpdatesSection" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="UpdateCheckLabel" xml:space="preserve">
+    <value>Check automatically</value>
+  </data>
+  <data name="UpdateCheckHelp" xml:space="preserve">
+    <value>How often Ledge looks for a new version in the background. Takes effect without a restart.</value>
+  </data>
+  <data name="UpdateCheckNever" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="UpdateCheckEveryLaunch" xml:space="preserve">
+    <value>Every launch</value>
+  </data>
+  <data name="UpdateCheckWeekly" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="PinnedWindowOutlineLabel" xml:space="preserve">
+    <value>Outline pinned windows</value>
+  </data>
+  <data name="PinnedWindowOutlineHelp" xml:space="preserve">
+    <value>Rings a pinned window in its accent color, so you can tell it is pinned from across the screen.</value>
+  </data>
+  <data name="LanguageLabel" xml:space="preserve">
+    <value>Display language</value>
+  </data>
+  <data name="LanguageHelp" xml:space="preserve">
+    <value>After saving, close and reopen settings to use the new language.</value>
+  </data>
+  <data name="LanguageSystem" xml:space="preserve">
+    <value>Follow system</value>
+  </data>
+  <data name="LanguageChinese" xml:space="preserve">
+    <value>简体中文</value>
+  </data>
+  <data name="LanguageEnglish" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="FixedModifiers" xml:space="preserve">
+    <value>Fixed modifiers</value>
+  </data>
+  <data name="LanguageSavedReopen" xml:space="preserve">
+    <value>Settings saved. Close and reopen settings to use the new language.</value>
+  </data>
+  <data name="Edge" xml:space="preserve">
+    <value>Edge</value>
+  </data>
+  <data name="System" xml:space="preserve">
+    <value>System</value>
+  </data>
+  <data name="EdgePageSubtitle" xml:space="preserve">
+    <value>Preview the edge entry, then tune how windows reveal, collapse and animate.</value>
+  </data>
+  <data name="SystemPageSubtitle" xml:space="preserve">
+    <value>Version, shortcuts, startup and language.</value>
+  </data>
+  <data name="EdgePreview" xml:space="preserve">
+    <value>Edge Preview</value>
+  </data>
+  <data name="PlayExpand" xml:space="preserve">
+    <value>Play Expand</value>
+  </data>
+  <data name="PlayCollapse" xml:space="preserve">
+    <value>Play Collapse</value>
+  </data>
+  <data name="KeepOpen" xml:space="preserve">
+    <value>Keep Open</value>
+  </data>
+  <data name="Unpin" xml:space="preserve">
+    <value>Unpin</value>
+  </data>
+  <data name="StageCaption" xml:space="preserve">
+    <value>Plays with the current settings. Real windows are not touched.</value>
+  </data>
+  <data name="StateCollapsed" xml:space="preserve">
+    <value>Collapsed</value>
+  </data>
+  <data name="StateExpanded" xml:space="preserve">
+    <value>Expanded</value>
+  </data>
+  <data name="StatePinned" xml:space="preserve">
+    <value>Pinned</value>
+  </data>
+  <data name="AboutTagline" xml:space="preserve">
+    <value>Tuck windows against the screen edge, and call them back when you need them.</value>
+  </data>
+  <data name="VersionFormat" xml:space="preserve">
+    <value>Version {0}</value>
+  </data>
+  <data name="FeelQuick" xml:space="preserve">
+    <value>Quick</value>
+  </data>
+  <data name="FeelBalanced" xml:space="preserve">
+    <value>Balanced</value>
+  </data>
+  <data name="FeelSteady" xml:space="preserve">
+    <value>Steady</value>
+  </data>
+  <data name="FeelQuickSummary" xml:space="preserve">
+    <value>Expands as soon as the pointer reaches the edge and collapses soon after it leaves.</value>
+  </data>
+  <data name="FeelBalancedSummary" xml:space="preserve">
+    <value>Waits a moment before expanding, so it is hard to trigger by accident.</value>
+  </data>
+  <data name="FeelSteadySummary" xml:space="preserve">
+    <value>Expands only once the pointer settles, and stays open for a while after it leaves.</value>
+  </data>
+  <data name="FeelCustomSummary" xml:space="preserve">
+    <value>Custom: the values were changed under Advanced.</value>
+  </data>
+  <data name="MotionOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="MotionFast" xml:space="preserve">
+    <value>Fast</value>
+  </data>
+  <data name="MotionMedium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="MotionSlow" xml:space="preserve">
+    <value>Slow</value>
+  </data>
+  <data name="MotionSummary" xml:space="preserve">
+    <value>How fast windows slide out and back.</value>
+  </data>
+  <data name="MotionCustomFormat" xml:space="preserve">
+    <value>Custom duration: {0} ms</value>
+  </data>
+  <data name="CustomPreset" xml:space="preserve">
+    <value>Custom</value>
+  </data>
+  <data name="Feel" xml:space="preserve">
+    <value>Feel</value>
+  </data>
+  <data name="Appearance" xml:space="preserve">
+    <value>Appearance</value>
+  </data>
+  <data name="Advanced" xml:space="preserve">
+    <value>Advanced</value>
+  </data>
+  <data name="AdvancedHint" xml:space="preserve">
+    <value>Delays, tolerance, curve</value>
+  </data>
+  <data name="ManagedSection" xml:space="preserve">
+    <value>Managed</value>
+  </data>
+  <data name="ManagedAppsFooter" xml:space="preserve">
+    <value>Drag a window of these apps to the left or right edge of the screen and let go to stow it. Point at its icon on the edge to bring it back.</value>
+  </data>
+  <data name="RunningSection" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="ManageThisApp" xml:space="preserve">
+    <value>Manage this app</value>
+  </data>
+  <data name="StopManagingThisApp" xml:space="preserve">
+    <value>Stop managing</value>
+  </data>
+  <data name="NoOtherRunningApps" xml:space="preserve">
+    <value>No other app with a window is running.</value>
+  </data>
+  <data name="RefreshList" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+</root>

@@ -1,0 +1,11 @@
+#pragma once
+// Generated from Windows/Native/version.h.in by CMake. Do not edit.
+//
+// The single source of truth for the Ledge Windows product version is the
+// LEDGE_WINDOWS_VERSION CMake cache variable (see the root Windows/CMakeLists.txt).
+// A release build injects the version from the git tag via -DLEDGE_WINDOWS_VERSION.
+
+#ifndef LEDGE_WINDOWS_VERSION
+#define LEDGE_WINDOWS_VERSION "@LEDGE_WINDOWS_VERSION@"
+#define LEDGE_WINDOWS_VERSION_W L"@LEDGE_WINDOWS_VERSION@"
+#endif
