@@ -128,8 +128,6 @@ final class EdgeTerritoryPublisher {
     }
 
     private func post() {
-        // 先落盘,对方收到通知后读到的才是这一版
-        defaults.synchronize()
         DistributedNotificationCenter.default().postNotificationName(
             EdgeTerritory.notificationName, object: domain, userInfo: nil, deliverImmediately: true
         )

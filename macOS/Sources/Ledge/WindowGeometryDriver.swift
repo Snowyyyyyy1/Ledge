@@ -502,7 +502,8 @@ final class WindowGeometryDriver {
     func animate(
         from origin: CGPoint, to target: CGPoint,
         isCurrent: @escaping () -> Bool,
-        plan: WindowAnimationPlan? = nil
+        plan: WindowAnimationPlan? = nil,
+        direction: WindowAnimationDirection? = nil
     ) async -> Bool {
         guard abs(target.x - origin.x) > 1 || abs(target.y - origin.y) > 1 else {
             return (await commit(
@@ -520,12 +521,19 @@ final class WindowGeometryDriver {
         }
         guard isCurrent() else { return false }
         let distance = Double(max(abs(target.x - origin.x), abs(target.y - origin.y)))
-        let duration = Self.animationDuration(
+        let animationStyle = AppConfig.shared.windowAnimationStyle
+        let effectiveDirection = direction ?? Self.inferredDirection(target: target, screen: screen)
+        let baseDuration = Self.animationDuration(
             forDistance: distance,
             framesArePinnedByWriteLock: true
         )
+        let duration = MotionPolicy.effectiveDuration(
+            baseDuration,
+            direction: effectiveDirection,
+            style: animationStyle
+        )
         let slideAnimationEnabled = resolvedPlan.slideAnimationEnabled
-        // 0ms means a direct authoritative endpoint commit. The retired EUI
+        // 0ms or Reduce Motion means a direct authoritative endpoint commit. The retired EUI
         // branch must not reintroduce a native-settling delay here.
         guard slideAnimationEnabled, duration > 0, let screen else {
             return (await commit(
@@ -543,7 +551,6 @@ final class WindowGeometryDriver {
         let writeGate = beginWriteGate()
         defer { endWriteGate(writeGate) }
 
-        let animationStyle = AppConfig.shared.windowAnimationStyle
         let writeLock = Self.minWriteInterval
         var hardTimedOut = false
         var lastWriteAt: CFTimeInterval = -.infinity
@@ -577,7 +584,10 @@ final class WindowGeometryDriver {
             }
             // A slow AX round trip drops intermediate frames; elapsed-time
             // interpolation catches up on the next available display tick.
-            let eased = animationStyle.progress(at: min(elapsed / duration, 1))
+            let eased = animationStyle.progress(
+                at: min(elapsed / duration, 1),
+                direction: effectiveDirection
+            )
             lastWriteAt = now
             let wanted = CGPoint(
                 x: origin.x + (target.x - origin.x) * eased,
@@ -652,5 +662,13 @@ final class WindowGeometryDriver {
     /// 用窗口与屏幕的确定性相交关系反查 NSScreen(AX 左上原点 → AppKit 左下原点)
     static func screen(forAXFrame axFrame: CGRect) -> NSScreen? {
         ScreenGeometry.screen(forAXFrame: axFrame)
+    }
+
+    /// 根据终点相对屏幕边界的位置推断展开/收起方向(横向 X 在 AppKit 与 AX 坐标系中一致)。
+    private static func inferredDirection(
+        target: CGPoint, screen: NSScreen?
+    ) -> WindowAnimationDirection {
+        guard let frame = screen?.frame else { return .expand }
+        return (target.x < frame.minX - 1 || target.x >= frame.maxX - 4) ? .collapse : .expand
     }
 }

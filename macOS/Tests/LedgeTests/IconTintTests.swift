@@ -3,7 +3,7 @@ import XCTest
 
 // 指示条取色(SPEC §5)。
 // 这段的错法有三种,都不会崩、只会"颜色看着怪",肉眼极难归因:
-// 取平均而不是取主色、色相在 0/1 处绕不过去、归一化把可读性夹丢了。三样各钉死一批。
+// 取平均而不是取主色、色相在 0/1 处绕不过去、归一化把可读性夹丢或导致色相漂移。四样各钉死一批。
 final class IconTintTests: XCTestCase {
     private let accuracy = 0.02
 
@@ -21,6 +21,13 @@ final class IconTintTests: XCTestCase {
         XCTAssertEqual(tint?.hue ?? -1, 0.5833, accuracy: accuracy)
         XCTAssertEqual(tint?.saturation ?? -1, 1, accuracy: accuracy)
         XCTAssertEqual(tint?.brightness ?? -1, 1, accuracy: accuracy)
+    }
+
+    func testUnsafeBufferExtractionMatchesArrayExtraction() {
+        let pixels = fill((0, 128, 255, 255), 32) + fill((128, 128, 128, 255), 32)
+        let fromArray = IconTint.extract(rgba: pixels)
+        let fromBuffer = pixels.withUnsafeBufferPointer { IconTint.extract(rgba: $0) }
+        XCTAssertEqual(fromArray, fromBuffer)
     }
 
     /// 取平均色会把红+绿调成橙——一个图标里根本不存在的颜色。要的是占优的那一簇
@@ -65,55 +72,108 @@ final class IconTintTests: XCTestCase {
         }
     }
 
-    // MARK: - 可读性归一化
+    // MARK: - OKLCH 可读性归一化与零色相漂移
 
     /// 深灰图标提出来的深灰条,在深色壁纸上就是看不见
     func testDarkSeedIsLiftedForDarkAppearance() {
         let color = IconTint(hue: 0.6, saturation: 0.8, brightness: 0.15).color(dark: true)
-        XCTAssertGreaterThanOrEqual(luma(color), 0.62 - 0.001)
+        XCTAssertGreaterThanOrEqual(oklch(color).l, IconTint.darkLightnessRange.lowerBound - 0.005)
     }
 
     func testBrightSeedIsDarkenedForLightAppearance() {
         // 黄色是最刁的:HSB 的 brightness 已经到顶,感知亮度却还高得晃眼
         let color = IconTint(hue: 0.14, saturation: 0.9, brightness: 1).color(dark: false)
-        XCTAssertLessThanOrEqual(luma(color), 0.55 + 0.001)
+        XCTAssertLessThanOrEqual(oklch(color).l, IconTint.lightLightnessRange.upperBound + 0.005)
     }
 
-    /// 饱和蓝/红/紫的感知亮度天花板本就低于深色下限,只能拿饱和度换
-    func testSaturatedBlueTradesSaturationToReachTheFloor() {
+    /// 饱和蓝/红/紫的感知亮度天花板本就低于深色下限,只能在恒定感知色相下缩色度换亮度
+    func testSaturatedBlueTradesChromaToReachTheFloorWithoutHueShift() {
         let seed = IconTint(hue: 0.63, saturation: 0.9, brightness: 1)
-        let color = seed.color(dark: true)
-        XCTAssertGreaterThanOrEqual(luma(color), 0.62 - 0.001)
-        XCTAssertLessThan(color.saturationComponent, seed.saturation, "亮不上去时必须降饱和")
+        let darkColor = seed.color(dark: true)
+        let lightColor = seed.color(dark: false)
+        XCTAssertGreaterThanOrEqual(oklch(darkColor).l, IconTint.darkLightnessRange.lowerBound - 0.005)
+        XCTAssertLessThan(darkColor.saturationComponent, seed.saturation, "亮不上去时必须降色度")
+        XCTAssertLessThan(
+            hueDeltaDegrees(oklch(darkColor).h, oklch(lightColor).h),
+            1.5,
+            "OKLCH 归一化不能引发蓝紫 Abney 色相漂移"
+        )
     }
 
-    /// 换外观只该改亮度,不该换一个 App 的身份色
-    func testAppearanceDoesNotChangeHue() {
+    /// 换外观只该改感知亮度与色域内色度,不该改变 App 的感知身份色相
+    func testAppearanceDoesNotChangePerceptualHue() {
         for seed in [IconTint(hue: 0.08, saturation: 0.9, brightness: 0.95),
                      IconTint(hue: 0.63, saturation: 0.85, brightness: 0.5),
                      IconTint(hue: 0.72, saturation: 0.56, brightness: 0.75)] {
-            XCTAssertEqual(
-                seed.color(dark: true).hueComponent, seed.color(dark: false).hueComponent,
-                accuracy: 0.005
+            let darkOKLCH = oklch(seed.color(dark: true))
+            let lightOKLCH = oklch(seed.color(dark: false))
+            XCTAssertLessThan(
+                hueDeltaDegrees(darkOKLCH.h, lightOKLCH.h),
+                1.5,
+                "深浅外观间的感知色相漂移不得超过 1.5°"
             )
         }
     }
 
-    /// 两端都要夹住:任何种子进去,出来的都得落在当前外观的可读区间里
+    /// 两端都要夹住:任何种子进去,出来的都得落在当前外观的 OKLCH 可读区间里
     func testEverySeedLandsInTheReadableBand() {
         for h in stride(from: 0.0, to: 1.0, by: 0.05) {
             for s in [0.0, 0.2, 0.5, 0.8, 1.0] {
                 for b in [0.05, 0.3, 0.6, 1.0] {
                     let seed = IconTint(hue: h, saturation: s, brightness: b)
-                    let dark = luma(seed.color(dark: true))
-                    let light = luma(seed.color(dark: false))
-                    XCTAssertGreaterThanOrEqual(dark, 0.62 - 0.001, "深色下限 h\(h) s\(s) b\(b)")
-                    XCTAssertLessThanOrEqual(dark, 0.92 + 0.001, "深色上限 h\(h) s\(s) b\(b)")
-                    XCTAssertGreaterThanOrEqual(light, 0.22 - 0.001, "浅色下限 h\(h) s\(s) b\(b)")
-                    XCTAssertLessThanOrEqual(light, 0.55 + 0.001, "浅色上限 h\(h) s\(s) b\(b)")
+                    let darkL = oklch(seed.color(dark: true)).l
+                    let lightL = oklch(seed.color(dark: false)).l
+                    XCTAssertGreaterThanOrEqual(
+                        darkL, IconTint.darkLightnessRange.lowerBound - 0.005,
+                        "深色下限 h\(h) s\(s) b\(b)"
+                    )
+                    XCTAssertLessThanOrEqual(
+                        darkL, IconTint.darkLightnessRange.upperBound + 0.005,
+                        "深色上限 h\(h) s\(s) b\(b)"
+                    )
+                    XCTAssertGreaterThanOrEqual(
+                        lightL, IconTint.lightLightnessRange.lowerBound - 0.005,
+                        "浅色下限 h\(h) s\(s) b\(b)"
+                    )
+                    XCTAssertLessThanOrEqual(
+                        lightL, IconTint.lightLightnessRange.upperBound + 0.005,
+                        "浅色上限 h\(h) s\(s) b\(b)"
+                    )
                 }
             }
         }
+    }
+
+    func testPrefersDarkForegroundUsesPerceptualLightness() {
+        XCTAssertTrue(NSColor(srgbRed: 1, green: 0.92, blue: 0.2, alpha: 1).prefersDarkForeground)
+        XCTAssertTrue(NSColor(srgbRed: 0.95, green: 0.95, blue: 0.95, alpha: 1).prefersDarkForeground)
+        XCTAssertFalse(NSColor(srgbRed: 0.08, green: 0.24, blue: 0.85, alpha: 1).prefersDarkForeground)
+        XCTAssertFalse(NSColor(srgbRed: 0.12, green: 0.12, blue: 0.14, alpha: 1).prefersDarkForeground)
+    }
+
+    func testReadableOnGlassAdjustsExtremeFixedColorsWithoutDriftingNormalAccents() {
+        let whiteOnLight = IconTint.readableOnGlass(.white, dark: false)
+        XCTAssertLessThanOrEqual(oklch(whiteOnLight).l, 0.52)
+
+        let blackOnDark = IconTint.readableOnGlass(.black, dark: true)
+        XCTAssertGreaterThanOrEqual(oklch(blackOnDark).l, 0.70)
+
+        let blue = NSColor(srgbRed: 0.04, green: 0.52, blue: 1.0, alpha: 1)
+        XCTAssertLessThan(hueDeltaDegrees(oklch(IconTint.readableOnGlass(blue, dark: false)).h, oklch(blue).h), 1.5)
+    }
+
+    @MainActor
+    func testCachedDoesNotPersistNilForMissingIcon() {
+        let key = "com.ledge.test.transient-missing.\(UUID().uuidString)"
+        XCTAssertNil(IconTint.cached(key: key, icon: nil))
+        let swatch = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+            NSColor(srgbRed: 0, green: 0.5, blue: 1, alpha: 1).setFill()
+            rect.fill()
+            return true
+        }
+        let resolved = IconTint.cached(key: key, icon: swatch)
+        XCTAssertNotNil(resolved)
+        XCTAssertEqual(IconTint.cached(key: key, icon: nil), resolved)
     }
 
     // MARK: -
@@ -122,8 +182,14 @@ final class IconTintTests: XCTestCase {
         Array(repeating: [pixel.0, pixel.1, pixel.2, pixel.3], count: count).flatMap { $0 }
     }
 
-    private func luma(_ color: NSColor) -> Double {
-        0.299 * color.redComponent + 0.587 * color.greenComponent + 0.114 * color.blueComponent
+    private func oklch(_ color: NSColor) -> IconTint.OKLCH {
+        IconTint.oklch(of: color) ?? IconTint.OKLCH(l: 0, c: 0, h: 0)
+    }
+
+    private func hueDeltaDegrees(_ a: Double, _ b: Double) -> Double {
+        let diff = abs(a - b).truncatingRemainder(dividingBy: 2 * Double.pi)
+        let shortest = min(diff, 2 * Double.pi - diff)
+        return shortest * 180 / Double.pi
     }
 }
 

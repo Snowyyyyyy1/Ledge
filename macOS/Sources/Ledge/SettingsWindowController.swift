@@ -9,7 +9,9 @@ extension Notification.Name {
 /// 并在显示时显式激活——否则窗口拿不到键盘焦点。
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
+    private static let frameAutosaveName = NSWindow.FrameAutosaveName("LedgeSettingsWindow")
     private var window: NSWindow?
+    private var didConfigureAutosave = false
 
     func show(tab: SettingsTab? = nil) {
         if let tab { SettingsNavigation.shared.tab = tab }
@@ -29,13 +31,6 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         let hosting = NSHostingView(rootView: SettingsView())
         // 高度按最长的页给,其余页略空好过它一进来就得滚动;
         // 加 .resizable 让用户自己调,比按标签页动态改窗口大小(要和 center() 打架)简单可靠。
-        //
-        // 560 → 700(2026-08-15):「通用」页加了诊断节之后,「权限」整节掉到了可视区外——
-        // 而那是用户最常来找的一节。截出真窗口量过:该页内容 665pt,700 刚好装下并留出余量,
-        // 在 1080p 笔记本屏上也还有富余(数字是量的,不是估的)。
-        //
-        // 560 → 600(2026-10-12 三区重构):「边缘」页顶部的舞台要放下窗口 + 图钉 + 边缘图标,
-        // 560 时窗口滑出后几乎贴着左缘。高度 700 不变:「系统」页是长表单,本来就会滚动。
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 600, height: 700),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView],
@@ -45,7 +40,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.title = String(localized: "Ledge 设置")
         window.contentView = hosting
         window.isReleasedWhenClosed = false
-        window.center()
+        if !window.setFrameUsingName(Self.frameAutosaveName) {
+            window.center()
+        }
+        _ = window.setFrameAutosaveName(Self.frameAutosaveName)
+        didConfigureAutosave = true
         window.delegate = self
         self.window = window
         NSApp.activate()
@@ -53,8 +52,21 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         NotificationCenter.default.post(name: .ledgeSettingsDidShow, object: nil)
     }
 
-    /// 关闭后回到附件状态,不然 LSUIElement 应用会一直留在前台
+    /// 关闭后释放窗口引用并保存位置;仅在没有其他可聚焦 Ledge 窗口可见时回到附件状态,
+    /// 避免把正在显示的权限引导浮窗或更新窗口一并压到后台。
     func windowWillClose(_ notification: Notification) {
-        NSApp.deactivate()
+        let closingWindow = window
+        if didConfigureAutosave, let closingWindow {
+            closingWindow.saveFrame(usingName: Self.frameAutosaveName)
+        }
+        closingWindow?.delegate = nil
+        window = nil
+        didConfigureAutosave = false
+        let hasOtherVisibleKeyWindow = NSApp.windows.contains {
+            $0 !== closingWindow && $0.isVisible && $0.canBecomeKey
+        }
+        if !hasOtherVisibleKeyWindow {
+            NSApp.deactivate()
+        }
     }
 }

@@ -729,14 +729,13 @@ void WindowCoordinator::UpdateMovePreview() {
             }
             snapPreview_.Hide();
             snapPreview_.Tick();
-            return;
-        }
-        // On the first drag of an admitted application there is no controller
-        // yet. A timer tick can therefore observe button-up before the
-        // queued MOVESIZEEND creates the controller. Preserve the preview
-        // identity for a bounded hand-off window; the matching end event will
-        // consume it, while a lost event still gets cleaned up.
-        if (movePreviewShown_) {
+            if (now < movePreviewReleaseDeadline_) return;
+        } else if (movePreviewShown_) {
+            // On the first drag of an admitted application there is no controller
+            // yet. A timer tick can therefore observe button-up before the
+            // queued MOVESIZEEND creates the controller. Preserve the preview
+            // identity for a bounded hand-off window; the matching end event will
+            // consume it, while a lost event still gets cleaned up.
             if (movePreviewReleaseDeadline_ == 0) {
                 movePreviewReleaseDeadline_ = now + kMovePreviewReleaseGraceMs;
             }
@@ -860,11 +859,20 @@ bool WindowCoordinator::MatchesWindowIdentity(HWND window, DWORD processId,
            actual->imagePath == imagePath;
 }
 
+// Live drag polls at 125Hz: DestroyGeneration + IsWindow + PID guard reuse without per-tick OpenProcess; EndMovePreview/Stow run full MatchesWindowIdentity.
 bool WindowCoordinator::IsMovePreviewIdentityCurrent() const noexcept {
-    return movePreviewWindow_ != nullptr &&
-           MatchesWindowIdentity(movePreviewWindow_, movePreviewProcessId_,
-                                 movePreviewProcessCreationTime_, movePreviewImagePath_,
-                                 movePreviewDestroyGeneration_);
+    if (!movePreviewWindow_ || movePreviewProcessId_ == 0 ||
+        movePreviewProcessCreationTime_ == 0 || movePreviewImagePath_.empty()) {
+        return false;
+    }
+    if (movePreviewDestroyGeneration_ != 0 &&
+        DestroyGeneration(movePreviewWindow_) != movePreviewDestroyGeneration_) {
+        return false;
+    }
+    if (!IsWindow(movePreviewWindow_)) return false;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(movePreviewWindow_, &pid);
+    return pid == movePreviewProcessId_;
 }
 
 unsigned WindowCoordinator::TickIntervalMs() const noexcept {

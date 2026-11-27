@@ -147,6 +147,9 @@ final class RescueReplayer {
             let backup = backupURL?.lastPathComponent ?? "未能隔离"
             AppLog.warning("[Rescue] \(context) 遇到不兼容存档版本=\(version); 备份=\(backup)")
             return nil
+        case .ioError(let reason):
+            AppLog.warning("[Rescue] \(context) 读取存档遇到 I/O 错误(保留原文件待重试): \(reason)")
+            return nil
         }
     }
 

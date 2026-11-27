@@ -77,7 +77,7 @@ extension WindowSession {
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
         teardownWindowObserver()
-        mirror.hide()
+        hideMirrorIfLoaded()
         indicator.hide()
         guard let windowID else {
             placement = .floating
@@ -227,7 +227,7 @@ extension WindowSession {
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
         teardownWindowObserver()
-        mirror.hide()
+        hideMirrorIfLoaded()
         indicator.hide()
         guard let windowID else {
             placement = .floating
@@ -299,7 +299,7 @@ extension WindowSession {
         expandedWatchTask?.cancel()
         teardownWindowObserver()
         indicator.hide()
-        mirror.hide()
+        hideMirrorIfLoaded()
         guard let windowID else {
             placement = .floating
             return
@@ -443,20 +443,45 @@ extension WindowSession {
         epoch expectedEpoch: UInt64
     ) async -> AXRecoveryWaitResult {
         let deadline = CACurrentMediaTime() + Self.axRecoveryWaitTimeout
-        while isAwaitingAXRecovery, CACurrentMediaTime() < deadline {
+        while isAwaitingAXRecovery {
             guard isCurrentAXRecoveryWait(
                 generation: expectedGeneration,
                 windowID: expectedWindowID,
                 epoch: expectedEpoch
             ) else { return .superseded }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return .superseded }
+            let remaining = deadline - CACurrentMediaTime()
+            guard remaining > 0 else { return .timedOut }
+            let waiterID = UUID()
+            let timeoutTask = Task { @MainActor [weak self] in
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+                self?.cancelAXRecoveryWaiter(id: waiterID)
+            }
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    guard isAwaitingAXRecovery,
+                          isCurrentAXRecoveryWait(
+                              generation: expectedGeneration,
+                              windowID: expectedWindowID,
+                              epoch: expectedEpoch
+                          ) else {
+                        continuation.resume()
+                        return
+                    }
+                    registerAXRecoveryWaiter(id: waiterID, continuation: continuation)
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.cancelAXRecoveryWaiter(id: waiterID)
+                }
+            }
+            timeoutTask.cancel()
         }
         guard isCurrentAXRecoveryWait(
             generation: expectedGeneration,
             windowID: expectedWindowID,
             epoch: expectedEpoch
         ) else { return .superseded }
-        return isAwaitingAXRecovery ? .timedOut : .ready
+        return .ready
     }
 
     private func isCurrentAXRecoveryWait(
@@ -479,7 +504,7 @@ extension WindowSession {
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
         teardownWindowObserver()
-        mirror.hide()
+        hideMirrorIfLoaded()
         indicator.hide()
 
         var visible = false
@@ -541,7 +566,7 @@ extension WindowSession {
         hoverIntentToken &+= 1
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
-        mirror.hide()
+        hideMirrorIfLoaded()
         indicator.hide()
         pinControl.hide()
         auditTally = .clean
@@ -923,7 +948,7 @@ extension WindowSession {
     /// 这一份 generation 推进、意图保存与退避,不各写一套。
     func invalidateAXHandle() {
         teardownWindowObserver()
-        mirror.hide()
+        hideMirrorIfLoaded()
         pinControl.hide()
         cancelPinnedRaise()
         let queuedRecovery = pendingAXRecovery
@@ -979,7 +1004,7 @@ extension WindowSession {
         }
         guard name == kAXUIElementDestroyedNotification else {
             teardownWindowObserver()
-            mirror.hide()
+            hideMirrorIfLoaded()
             pinControl.hide()
             cancelPinnedRaise()
             // 最小化:窗口**还在**,只是进了 Dock,而它的位置仍是屏外的收纳位
@@ -1041,7 +1066,7 @@ extension WindowSession {
         let transactionWindowID = windowID
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
-        mirror.hide()
+        hideMirrorIfLoaded()
         let frame = CGRect(origin: CGPoint(x: 0, y: snappedY), size: snappedWindowSize)
         let target = SnapGeometry.expandedOrigin(
             edge: edge, windowFrame: frame, visibleFrame: screen.visible
@@ -1086,12 +1111,13 @@ extension WindowSession {
     func releaseAfterWindowGone(reason: String, dropRescueRecord: Bool) {  // ← 审计扩展所需(Swift 无"跨文件同类型可见",只能放宽到 internal)
         cancelSleepRecovery()
         cancelAXRediscovery()
-        mirror.hide()
+        hideMirrorIfLoaded()
         cancelPinnedRaise()
         relatedSurfaces.invalidate()
         AppLog.warning("⚠️ [Session] \(tag) 窗口事件 \(reason),释放 session"
             + (dropRescueRecord ? "" : ",保留救援记录(窗口可能仍存在)"))
         invalidateActiveExpand()
+        invalidateActiveCollapse()
         generation += 1
         hoverTask?.cancel()
         expandedWatchTask?.cancel()

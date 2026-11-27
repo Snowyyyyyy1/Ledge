@@ -286,7 +286,9 @@ extension SessionCoordinator {
         }
         // An unavailable WindowServer census is not an empty displayed set. Do not
         // make a focus-ownership decision while the visibility evidence is unknown.
-        guard case .available(let displayed) = WindowSurfaces.onScreenWindowIDsResult() else {
+        // Reuse the on-screen window IDs captured in AppFocusProbe.scan(pid:) to avoid
+        // a second full-system CGWindowListCopyWindowInfo call on every activation/handoff.
+        guard let displayed = scan.onScreenWindowIDs else {
             AppLog.warning("⚠️ [Coordinator] WindowServer 屏上窗口查询不可用,跳过焦点归属裁决")
             return nil
         }

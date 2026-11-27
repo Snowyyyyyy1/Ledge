@@ -157,11 +157,21 @@ HRESULT ProcessInfo(HANDLE process, ULONGLONG& created, std::wstring& path) {
         return HRESULT_FROM_WIN32(GetLastError());
     created = (static_cast<ULONGLONG>(creation.dwHighDateTime) << 32) |
               creation.dwLowDateTime;
-    std::wstring buffer(kMaxText + 1, L'\0');
-    DWORD length = static_cast<DWORD>(buffer.size());
-    if (!QueryFullProcessImageNameW(process, 0, buffer.data(), &length))
-        return HRESULT_FROM_WIN32(GetLastError());
-    buffer.resize(length);
+    std::size_t capacity = MAX_PATH;
+    std::wstring buffer;
+    for (;;) {
+        buffer.assign(capacity, L'\0');
+        DWORD length = static_cast<DWORD>(buffer.size());
+        if (QueryFullProcessImageNameW(process, 0, buffer.data(), &length)) {
+            buffer.resize(length);
+            break;
+        }
+        const DWORD error = GetLastError();
+        if (error != ERROR_INSUFFICIENT_BUFFER || capacity >= kMaxText + 1) {
+            return HRESULT_FROM_WIN32(error);
+        }
+        capacity = (capacity * 2 < kMaxText + 1) ? capacity * 2 : (kMaxText + 1);
+    }
     if (!FullPath(buffer) || created == 0) return E_FAIL;
     path = std::move(buffer);
     return S_OK;
@@ -212,11 +222,26 @@ HRESULT QueryWindowIdentity(HWND hwnd, WindowIdentity& out) {
         WindowIdentity result;
         if (!GetWindowThreadProcessId(hwnd, &result.processId) || !result.processId)
             return E_FAIL;
-        wchar_t title[kMaxText + 1]{};
-        const int titleLength = GetWindowTextW(hwnd, title, static_cast<int>(std::size(title)));
-        if (titleLength < 0 || static_cast<std::size_t>(titleLength) > kMaxText)
-            return E_FAIL;
-        result.windowTitle.assign(title, static_cast<std::size_t>(titleLength));
+        wchar_t stackTitle[512]{};
+        int titleLength = GetWindowTextW(hwnd, stackTitle, static_cast<int>(std::size(stackTitle)));
+        if (titleLength < 0) return E_FAIL;
+        if (static_cast<std::size_t>(titleLength) + 1 < std::size(stackTitle)) {
+            result.windowTitle.assign(stackTitle, static_cast<std::size_t>(titleLength));
+        } else {
+            std::size_t capacity = 1024;
+            for (;;) {
+                std::wstring titleBuffer(capacity, L'\0');
+                titleLength = GetWindowTextW(hwnd, titleBuffer.data(), static_cast<int>(titleBuffer.size()));
+                if (titleLength < 0 || static_cast<std::size_t>(titleLength) > kMaxText) return E_FAIL;
+                if (static_cast<std::size_t>(titleLength) + 1 < titleBuffer.size() ||
+                    capacity >= kMaxText + 1) {
+                    titleBuffer.resize(static_cast<std::size_t>(titleLength));
+                    result.windowTitle = std::move(titleBuffer);
+                    break;
+                }
+                capacity = (capacity * 2 < kMaxText + 1) ? capacity * 2 : (kMaxText + 1);
+            }
+        }
         if (!result.windowTitle.empty() && !CleanText(result.windowTitle)) return E_FAIL;
         Handle process{OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, result.processId)};
         if (!process.value) return HRESULT_FROM_WIN32(GetLastError());

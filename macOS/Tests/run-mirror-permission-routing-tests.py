@@ -62,6 +62,7 @@ struct NSRect {
 struct SettingsView {}
 struct NSHostingView<T> { init(rootView: T) {} }
 @MainActor final class NSWindow {
+    typealias FrameAutosaveName = String
     enum Style { case titled, closable, resizable, fullSizeContentView }
     enum Backing { case buffered }
     static var created: [NSWindow] = []
@@ -75,6 +76,8 @@ struct NSHostingView<T> { init(rootView: T) {} }
         Self.created.append(self)
     }
     func center() {}
+    func setFrameUsingName(_ name: FrameAutosaveName) -> Bool { false }
+    @discardableResult func setFrameAutosaveName(_ name: FrameAutosaveName) -> Bool { true }
     func makeKeyAndOrderFront(_ sender: Any?) { isKeyWindow = true; orders += 1 }
 }
 @MainActor final class Application {
@@ -84,7 +87,9 @@ struct NSHostingView<T> { init(rootView: T) {} }
 }
 @MainActor let NSApp = Application()
 @MainActor final class SettingsWindowController {
+    private static let frameAutosaveName = NSWindow.FrameAutosaveName("LedgeSettingsWindow")
     private var window: NSWindow?
+    private var didConfigureAutosave = false
     func show(tab: SettingsTab? = nil) {
 /* SHOW */
     }

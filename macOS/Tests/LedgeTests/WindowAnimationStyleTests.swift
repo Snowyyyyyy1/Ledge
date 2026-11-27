@@ -1,6 +1,12 @@
 import XCTest
 
 final class WindowAnimationStyleTests: XCTestCase {
+    override func tearDown() {
+        MotionPolicy.reduceMotionOverride = nil
+        MotionPolicy.reduceTransparencyOverride = nil
+        super.tearDown()
+    }
+
     func testClassicIsTheFirstAndDefaultStyle() {
         XCTAssertEqual(WindowAnimationStyle.allCases.first, .classic)
         XCTAssertEqual(WindowAnimationStyle(rawValue: "classic"), .classic)
@@ -10,6 +16,47 @@ final class WindowAnimationStyleTests: XCTestCase {
         XCTAssertEqual(WindowAnimationStyle.classic.progress(at: 0.25), 0.15625, accuracy: 0.000001)
         XCTAssertEqual(WindowAnimationStyle.classic.progress(at: 0.5), 0.5, accuracy: 0.000001)
         XCTAssertEqual(WindowAnimationStyle.classic.progress(at: 0.75), 0.84375, accuracy: 0.000001)
+    }
+
+    func testClassicDirectionalCurvesProvideFastExpandAndCrispCollapse() {
+        let expandQuarter = WindowAnimationStyle.classic.progress(at: 0.25, direction: .expand)
+        let collapseQuarter = WindowAnimationStyle.classic.progress(at: 0.25, direction: .collapse)
+        XCTAssertGreaterThan(expandQuarter, 0.45, "Expand ease-out should respond immediately")
+        XCTAssertGreaterThan(collapseQuarter, 0.25, "Collapse should avoid sluggish ease-in start")
+
+        for direction in [WindowAnimationDirection.expand, .collapse] {
+            let samples = stride(from: 0.0, through: 1.0, by: 0.01).map {
+                WindowAnimationStyle.classic.progress(at: $0, direction: direction)
+            }
+            XCTAssertEqual(samples.first, 0)
+            XCTAssertEqual(samples.last, 1)
+            XCTAssertTrue(zip(samples, samples.dropFirst()).allSatisfy { $0 <= $1 })
+        }
+    }
+
+    func testCollapseDurationRunsFasterThanExpand() {
+        let expand = MotionPolicy.effectiveDuration(0.20, direction: .expand, style: .classic, reduceMotion: false)
+        let collapse = MotionPolicy.effectiveDuration(0.20, direction: .collapse, style: .classic, reduceMotion: false)
+        XCTAssertEqual(expand, 0.20, accuracy: 0.0001)
+        XCTAssertEqual(collapse, 0.16, accuracy: 0.0001)
+    }
+
+    func testReduceMotionCollapsesDurationToZero() {
+        MotionPolicy.reduceMotionOverride = true
+        XCTAssertTrue(MotionPolicy.reduceMotion)
+        XCTAssertEqual(MotionPolicy.effectiveDuration(0.20, direction: .expand), 0)
+        XCTAssertEqual(MotionPolicy.effectiveDuration(0.20, direction: .collapse), 0)
+
+        MotionPolicy.reduceMotionOverride = false
+        XCTAssertFalse(MotionPolicy.reduceMotion)
+        XCTAssertEqual(MotionPolicy.effectiveDuration(0.20, direction: .expand), 0.20, accuracy: 0.0001)
+    }
+
+    func testReduceTransparencyOverrideIsHonored() {
+        MotionPolicy.reduceTransparencyOverride = true
+        XCTAssertTrue(MotionPolicy.reduceTransparency)
+        MotionPolicy.reduceTransparencyOverride = false
+        XCTAssertFalse(MotionPolicy.reduceTransparency)
     }
 
     func testBasicCurvesHaveExpectedMidpoints() {

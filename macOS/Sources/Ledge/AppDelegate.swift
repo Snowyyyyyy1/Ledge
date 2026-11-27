@@ -155,7 +155,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// SPEC §8 那条"正常退出恢复所有窗口"一直是假的(2026-08-09 实测发现)。
     ///
     /// `.terminateLater` 正是 AppKit 给这种情况准备的:runloop 继续转,恢复跑完再回话。
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !isTerminating else { return false }
+        settingsWindow.show()
+        return true
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard !isTerminating else { return .terminateLater }
         isTerminating = true
         ownerAcquisitionTask?.cancel()
         ownerAcquisitionTask = nil
@@ -587,27 +594,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 subtitle: locationText(edge: entry.edge, screenName: entry.screenName),
                 icon: AppDisplay.icon(for: entry.bundleID),
                 isExpanded: entry.isExpanded,
-                actions: entry.actions
+                actions: entry.actions,
+                edge: entry.edge,
+                isPinned: entry.isPinned,
+                bundleID: entry.bundleID
             )
         }
         // 前台 App 与菜单里的「边缘吸附」同一套判定:面板不激活 Ledge,读到的就是用户正在用的那个
         var frontmostName: String?
         var frontmostEnabled = false
+        var frontmostApp: (bundleID: String, name: String, icon: NSImage?)?
         if isOwner,
            let app = NSWorkspace.shared.frontmostApplication,
            let bundleID = app.bundleIdentifier,
            bundleID != Bundle.main.bundleIdentifier {
-            frontmostName = AppDisplay.name(for: bundleID)
+            let name = AppDisplay.name(for: bundleID)
+            frontmostName = name
             frontmostEnabled = AppConfig.shared.allowedBundleIDs.contains(bundleID)
+            frontmostApp = (bundleID: bundleID, name: name, icon: AppDisplay.icon(for: bundleID))
         }
         // 非所有者实例不碰 UpdaterService.shared(setupStatusBar 里那条理由)
         let pendingUpdate = isOwner ? UpdaterService.shared.pendingUpdateVersion : nil
+        let stowHotkeyDisplay = AppConfig.shared.stowHotkeyEnabled
+            ? AppConfig.shared.stowHotkey.display
+            : nil
         let model = StatusPopoverModel(
             stateLine: stateLine(),
             pendingUpdateTitle: pendingUpdate.map { "\(String(localized: "安装新版本")) \($0)" },
             rows: rows,
             frontmostName: frontmostName,
-            frontmostEnabled: frontmostEnabled
+            frontmostEnabled: frontmostEnabled,
+            isAccessibilityReady: isAccessibilityReady,
+            hasManagedApps: !AppConfig.shared.allowedBundleIDs.isEmpty,
+            frontmostApp: frontmostApp,
+            stowHotkeyDisplay: stowHotkeyDisplay
         )
         let actions = StatusPopoverActions(
             toggleRow: { [weak self] id in self?.coordinator.toggleFromMenu(sessionID: id) },
@@ -620,7 +640,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             installUpdate: { [weak self] in self?.installPendingUpdate() },
             openSettings: { [weak self] in self?.openSettings() },
             // 必须走 terminate:applicationShouldTerminate 负责放回窗口与 stranded 确认
-            quit: { NSApplication.shared.terminate(nil) }
+            quit: { NSApplication.shared.terminate(nil) },
+            onStowFrontmost: isOwner ? { [weak self] in self?.coordinator.stowFrontmostWindow() } : nil,
+            onOpenAppsSettings: { [weak self] in self?.settingsWindow.show(tab: .apps) },
+            onOpenAccessibilityGuide: { [weak self] in self?.settingsWindow.show(tab: .system) }
         )
         statusPopover.show(model: model, actions: actions, below: button)
     }

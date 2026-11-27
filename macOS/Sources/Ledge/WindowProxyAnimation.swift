@@ -38,6 +38,7 @@ final class WindowProxyAnimation {
     private static let firstFrameTimeout: Duration = .milliseconds(500)
     private static let stopTimeout: Duration = .milliseconds(250)
     private static let fadeDuration: TimeInterval = 0.06
+    private static let shadowPadding: CGFloat = 36
     private static let presentationStallTimeout: TimeInterval = 0.20
     private static let presentationUpdateBudget: TimeInterval = 0.04
 
@@ -51,6 +52,7 @@ final class WindowProxyAnimation {
     private let tracing = false
     #endif
     private lazy var snapshotContext = CIContext(options: [.cacheIntermediates: false])
+    private let captureQueue = DispatchQueue(label: "ledge.proxy.capture")
     private var captureWindowID: CGWindowID?
 
     private let panel: NSPanel
@@ -69,6 +71,11 @@ final class WindowProxyAnimation {
     private var firstFrameGeneration: UInt64?
     private var hasDisplayableFrame = false
     private var fixedPanelAppKitFrame: CGRect?
+    private var cachedShadowSize: CGSize = .zero
+    private var fadeWaiter: (
+        generation: UInt64,
+        gate: FadeCompletionGate
+    )?
     private var prepareWaiter: (
         generation: UInt64,
         continuation: CheckedContinuation<WindowProxyAnimationPrepareResult, Never>
@@ -83,7 +90,7 @@ final class WindowProxyAnimation {
             contentRect: .zero,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
-            defer: false
+            defer: true
         )
         panel.level = .screenSaver
         panel.animationBehavior = .none
@@ -98,6 +105,12 @@ final class WindowProxyAnimation {
         host.wantsLayer = true
         host.layer?.masksToBounds = true
         contentLayer.contentsGravity = .resize
+        // desktopIndependentWindow captures rounded corners without window drop shadow (SPEC §5);
+        // supply a matched GPU shadowPath on the moving layer to avoid a handoff shadow pop.
+        contentLayer.shadowColor = NSColor.black.cgColor
+        contentLayer.shadowOpacity = 0.24
+        contentLayer.shadowRadius = 16
+        contentLayer.shadowOffset = CGSize(width: 0, height: -6)
         host.layer?.addSublayer(contentLayer)
         panel.contentView = host
     }
@@ -256,6 +269,7 @@ final class WindowProxyAnimation {
     func animate(
         _ lease: WindowProxyAnimationLease,
         style: WindowAnimationStyle,
+        direction: WindowAnimationDirection = .expand,
         duration: TimeInterval,
         screen: NSScreen,
         screenAXFrame: CGRect,
@@ -309,7 +323,7 @@ final class WindowProxyAnimation {
                 return .cancelled
             }
             let progress = min(max((timestamp - startedAt) / duration, 0), 1)
-            let eased = style.progress(at: progress)
+            let eased = style.progress(at: progress, direction: direction)
             let frame = interpolate(lease.sourceFrame, lease.targetFrame, progress: eased)
             setContentLayerFrame(
                 frame,
@@ -335,22 +349,40 @@ final class WindowProxyAnimation {
     func finish(_ lease: WindowProxyAnimationLease, fadeOut: Bool) async {
         guard activeLease == lease else { return }
         traceHandoff("cover_finish_begin", lease: lease)
-        guard fadeOut else {
+        guard fadeOut, !MotionPolicy.reduceMotion else {
             await clearCurrentLease(waitForStop: true)
             return
         }
 
         let currentGeneration = generation
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = Self.fadeDuration
-        panel.animator().alphaValue = 0
-        NSAnimationContext.endGrouping()
-        do {
-            try await Task.sleep(for: .milliseconds(70))
-        } catch {
-            guard generation == currentGeneration, activeLease == lease else { return }
-            await clearCurrentLease(waitForStop: true)
-            return
+        let fallbackMS = Int((Self.fadeDuration * 1000).rounded()) + 50
+        await withTaskCancellationHandler {
+            var timeoutTask: Task<Void, Never>?
+            defer { timeoutTask?.cancel() }
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let gate = FadeCompletionGate(continuation: continuation)
+                self.fadeWaiter = (currentGeneration, gate)
+                timeoutTask = Task { @MainActor in
+                    do { try await Task.sleep(for: .milliseconds(fallbackMS)) } catch { return }
+                    gate.resolve()
+                }
+                NSAnimationContext.runAnimationGroup({ context in
+                    context.duration = Self.fadeDuration
+                    context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    panel.animator().alphaValue = 0
+                }, completionHandler: {
+                    gate.resolve()
+                })
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                if self?.fadeWaiter?.generation == currentGeneration {
+                    self?.fadeWaiter?.gate.resolve()
+                }
+            }
+        }
+        if fadeWaiter?.generation == currentGeneration {
+            fadeWaiter = nil
         }
         guard generation == currentGeneration, activeLease == lease else { return }
         await clearCurrentLease(waitForStop: true)
@@ -409,23 +441,28 @@ final class WindowProxyAnimation {
     private func waitForPreviousStops() async -> Bool {
         let tasks = Array(stoppingStreams.values)
         guard !tasks.isEmpty else { return true }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+        var timeoutTask: Task<Void, Never>?
+        let result = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             let waiter = StopResultWaiter(continuation: continuation)
-            Task { @MainActor in
-                for task in tasks { await task.value }
-                _ = waiter.resolve(true)
-            }
-            Task { @MainActor in
+            timeoutTask = Task { @MainActor in
                 do { try await Task.sleep(for: Self.stopTimeout) } catch { return }
                 if waiter.resolve(false) {
                     AppLog.warning("[Proxy] 等待上一条屏幕捕获停止超过 250ms,放弃代理并回退经典 AX")
                 }
             }
+            Task { @MainActor in
+                for task in tasks { await task.value }
+                _ = waiter.resolve(true)
+            }
         }
+        timeoutTask?.cancel()
+        return result
     }
 
     private func resetVisualState() {
         resolveFirstFrame(false, generation: nil)
+        fadeWaiter?.gate.resolve()
+        fadeWaiter = nil
         firstFrameGeneration = nil
         hasDisplayableFrame = false
         frameClock.stop()
@@ -434,6 +471,7 @@ final class WindowProxyAnimation {
         panel.alphaValue = 0
         contentLayer.contents = nil
         fixedPanelAppKitFrame = nil
+        cachedShadowSize = .zero
         stopCurrentStream()
     }
 
@@ -464,7 +502,7 @@ final class WindowProxyAnimation {
             try stream.addStreamOutput(
                 sink,
                 type: .screen,
-                sampleHandlerQueue: DispatchQueue(label: "ledge.proxy.capture")
+                sampleHandlerQueue: captureQueue
             )
             return Started(stream: stream, sink: sink)
         } catch {
@@ -599,10 +637,12 @@ final class WindowProxyAnimation {
             screenAXFrame: screenAXFrame,
             appKitScreenFrame: appKitScreenFrame
         )
-        let fixedFrame = sourceAppKitFrame.union(targetAppKitFrame)
-        guard fixedFrame.width > 0, fixedFrame.height > 0 else { return false }
+        let unionFrame = sourceAppKitFrame.union(targetAppKitFrame)
+        guard unionFrame.width > 0, unionFrame.height > 0 else { return false }
+        let fixedFrame = unionFrame.insetBy(dx: -Self.shadowPadding, dy: -Self.shadowPadding)
         panel.setFrame(fixedFrame, display: true)
-        fixedPanelAppKitFrame = fixedFrame
+        fixedPanelAppKitFrame = panel.frame
+        cachedShadowSize = .zero
         setContentLayerFrame(sourceAppKitFrame: sourceAppKitFrame)
         return true
     }
@@ -622,14 +662,31 @@ final class WindowProxyAnimation {
 
     private func setContentLayerFrame(sourceAppKitFrame: CGRect) {
         guard let fixedPanelAppKitFrame else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        contentLayer.frame = CGRect(
+        let localRect = CGRect(
             x: sourceAppKitFrame.minX - fixedPanelAppKitFrame.minX,
             y: sourceAppKitFrame.minY - fixedPanelAppKitFrame.minY,
             width: sourceAppKitFrame.width,
             height: sourceAppKitFrame.height
         )
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentLayer.frame = localRect
+        if cachedShadowSize != localRect.size {
+            cachedShadowSize = localRect.size
+            let preferredRadius: CGFloat
+            if #available(macOS 26, *) {
+                preferredRadius = 16
+            } else {
+                preferredRadius = 10
+            }
+            let cornerRadius = min(preferredRadius, min(localRect.width, localRect.height) / 2)
+            contentLayer.shadowPath = CGPath(
+                roundedRect: CGRect(origin: .zero, size: localRect.size),
+                cornerWidth: cornerRadius,
+                cornerHeight: cornerRadius,
+                transform: nil
+            )
+        }
         CATransaction.commit()
     }
 
@@ -704,19 +761,38 @@ final class WindowProxyAnimation {
         let currentOutput = output
         output = nil
         let stopTask = beginStop(current, sink: currentOutput)
+        var timeoutTask: Task<Void, Never>?
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let waiter = StopWaiter(continuation: continuation)
-            Task { @MainActor in
-                await stopTask.value
-                _ = waiter.resolve()
-            }
-            Task { @MainActor in
+            timeoutTask = Task { @MainActor in
                 do { try await Task.sleep(for: Self.stopTimeout) } catch { return }
                 if waiter.resolve() {
                     AppLog.warning("[Proxy] 停止屏幕捕获超过 250ms,后台继续清理")
                 }
             }
+            Task { @MainActor in
+                await stopTask.value
+                _ = waiter.resolve()
+            }
         }
+        timeoutTask?.cancel()
+    }
+}
+
+private final class FadeCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    init(continuation: CheckedContinuation<Void, Never>) {
+        self.continuation = continuation
+    }
+
+    func resolve() {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume()
     }
 }
 

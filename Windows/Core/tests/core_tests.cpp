@@ -251,6 +251,15 @@ bool testExpandedWatchPolicy() {
     CHECK(policy.step(50.5, false, false, false) == ExpandedWatchDecision::keep);
     policy.setPinned(false);
     CHECK(policy.step(50.6, false, false, false) == ExpandedWatchDecision::collapse);
+
+    // Pinning during reveal awaitingRelease/grace must transition to tracking so
+    // unpinning later does not resume a stale reveal grace phase.
+    policy.begin(true, 60.0, 2.5, 0.22);
+    CHECK(policy.step(60.0, false, true, true) == ExpandedWatchDecision::keep);
+    policy.setPinned(true);
+    policy.setPinned(false);
+    CHECK(policy.step(60.1, false, false, true) == ExpandedWatchDecision::keep);
+    CHECK(policy.step(60.35, false, false, true) == ExpandedWatchDecision::collapse);
     return true;
 }
 

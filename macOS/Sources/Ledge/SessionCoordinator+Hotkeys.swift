@@ -123,6 +123,11 @@ extension SessionCoordinator {
                 AppLog.info("⌨️ [Hotkey] \(bundleID) 在解析窗口期间已离开前台,放弃本次收纳")
                 return
             }
+            // 解析窗口期间若已有并发拖拽/快捷键接管同一 windowID，不得创建重复 session
+            guard self.windowIndex[actedID] == nil else {
+                AppLog.info("⌨️ [Hotkey] \(bundleID)#\(actedID) 已被接管,跳过重复收纳")
+                return
+            }
             guard let screen = ScreenGeometry.boxAX(containing: probe.frame) else {
                 AppLog.info("⌨️ [Hotkey] \(bundleID) 的窗口不在任何屏幕上,放弃收纳")
                 return
@@ -138,6 +143,7 @@ extension SessionCoordinator {
             )
             self.wireSession(session)
             self.sessions[session.id] = session
+            self.windowIndex[actedID] = session.id
             switch await session.snap(to: edge, windowFrame: probe.frame, screen: screen) {
             case .snapped: break
             // 被后续动作取代:session 归那一轮,这里既不回收也不继续往下登记
@@ -212,6 +218,7 @@ extension SessionCoordinator {
         let bundleID: String
         let displayName: String
         let isExpanded: Bool
+        let isPinned: Bool
         /// 同 App 同边多窗口时的序号,**与指示条上画的是同一个数**(`indicatorOrdinal`)。
         /// 没有它的话,两个微信窗口在菜单里长得一模一样,用户没法说"我要的是那一个"——
         /// 而"点了 Dock 却弹出另一个窗口"正是多窗口下最像 bug 的体验(2026-08-16 产品复审)。
@@ -234,6 +241,7 @@ extension SessionCoordinator {
                 id: $0.id, bundleID: $0.bundleID,
                 displayName: AppDisplay.name(for: $0.bundleID),
                 isExpanded: $0.isExpanded,
+                isPinned: $0.isPinned,
                 ordinal: $0.indicatorOrdinal,
                 edge: $0.placement.edge ?? .left,
                 screenName: $0.lockedScreenBox.flatMap {
@@ -254,7 +262,7 @@ extension SessionCoordinator {
             guard let self, self.started, !self.isShuttingDown, !self.isSystemSleeping,
                   self.lifecycleEpoch == epoch, self.sessions[sessionID] === session else { return }
             if session.isExpanded {
-                await session.collapse()
+                await session.collapseOrReleasePinned(source: "menu")
             } else {
                 await session.expand(afterReveal: true)
             }

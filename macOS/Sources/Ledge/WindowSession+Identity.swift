@@ -14,33 +14,63 @@ extension WindowSession {
     /// 解析失败时保留旧 ID(瞬态失败不摧毁身份)。
     func refreshWindowIdentity(edge: SnapEdge) async {
         guard !isAwaitingAXRecovery else { return }
-        // 两次 await 之间这个 session 可能已经被交还并释放。少了这道闸,`commitWindowID`
+        // await 期间这个 session 可能已经被交还并释放。少了这道闸,`commitWindowID`
         // 会把救援记录 upsert 回去——用户明明已经把窗口拖走自己摆好了,下次启动 RescueReplayer
         // 却按那条复活的记录再搬它一次(2026-08-15 Codex 审查发现;它给的后果方向反了,
         // 重放是恢复不是隐藏,但记录复活这件事成立)。
         let gen = generation
-        if let fresh = await readFrame() {
-            guard generation == gen else { return }
-            snappedWindowSize = fresh.size
-        }
         let box = windowBox
-        let freshID = await AXExecutor.shared.perform(pid: pid, label: "refreshWindowID") {
-            PrivateAPI.windowID(for: box.element)
+        let currentPID = pid
+        // 合并 frame 与 windowID 到单次 PID lane 往返，避免每次展开/收起多排一次 AX IPC
+        let refreshed = await AXExecutor.shared.perform(pid: currentPID, label: "refreshWindowIdentity") { () -> (frame: CGRect?, windowID: CGWindowID?) in
+            AXExecutor.configureTimeout(box.element)
+            var posRef: CFTypeRef?
+            var sizeRef: CFTypeRef?
+            let posResult = AXUIElementCopyAttributeValue(box.element, kAXPositionAttribute as CFString, &posRef)
+            AXExecutor.shared.noteResult(posResult, pid: currentPID, context: "refreshWindowIdentity")
+            var frame: CGRect?
+            if posResult == .success {
+                let sizeResult = AXUIElementCopyAttributeValue(box.element, kAXSizeAttribute as CFString, &sizeRef)
+                AXExecutor.shared.noteResult(sizeResult, pid: currentPID, context: "refreshWindowIdentity")
+                if sizeResult == .success,
+                   let posRef, let sizeRef,
+                   CFGetTypeID(posRef) == AXValueGetTypeID(),
+                   CFGetTypeID(sizeRef) == AXValueGetTypeID() {
+                    var p = CGPoint.zero
+                    var s = CGSize.zero
+                    let posValue = unsafeBitCast(posRef, to: AXValue.self)
+                    let sizeValue = unsafeBitCast(sizeRef, to: AXValue.self)
+                    if AXValueGetValue(posValue, .cgPoint, &p),
+                       AXValueGetValue(sizeValue, .cgSize, &s) {
+                        frame = CGRect(origin: p, size: s)
+                    }
+                }
+            }
+            let freshID = PrivateAPI.windowID(for: box.element)
+            return (frame: frame, windowID: freshID)
         }
         guard generation == gen else { return }
-        guard let freshID, let screen = lockedScreenBox else { return }
+        if let fresh = refreshed?.frame {
+            snappedWindowSize = fresh.size
+        }
+        guard let freshID = refreshed?.windowID, let screen = lockedScreenBox else { return }
         let frame = CGRect(origin: CGPoint(x: 0, y: snappedY), size: snappedWindowSize)
+        let candidate = makeRescueRecord(windowID: freshID, frame: frame, screen: screen, edge: edge)
+        // 基于磁盘真实 stat 指纹与内容校验去重：若 rescue.v1.json 仍在且记录一致且未超心跳期，
+        // 跳过重复写盘；若文件被删/隔离/改写则 fail-closed 立即重写(SPEC §3)。
+        if windowID == freshID,
+           rescueStore.hasMatchingRecord(candidate, maxAge: Self.rescueHeartbeat, now: candidate.updatedAt) {
+            return
+        }
         _ = commitWindowID(freshID, frame: frame, screen: screen, edge: edge)
     }
 
-    /// 统一的 windowID 提交:迁移/更新救援记录(每次隐藏前均按最新 frame upsert)+ 索引回调。
-    /// 落点用可用区(救回来要够得着),而 displayFrame 存物理 frame——
-    /// 它是下次恢复时的选屏依据,得跟屏幕拓扑对得上。
-    @discardableResult
-    func commitWindowID(_ newID: CGWindowID, frame: CGRect, screen: ScreenBox, edge: SnapEdge) -> RescueWriteResult {
-        let record = RescueRecord(
+    private func makeRescueRecord(
+        windowID: CGWindowID, frame: CGRect, screen: ScreenBox, edge: SnapEdge
+    ) -> RescueRecord {
+        RescueRecord(
             bundleID: bundleID,
-            windowID: newID,
+            windowID: windowID,
             pid: pid,
             visibleFrame: frame,
             safeRestoreOrigin: SnapGeometry.expandedOrigin(
@@ -49,6 +79,14 @@ extension WindowSession {
             displayFrame: screen.full,
             updatedAt: Date().timeIntervalSince1970
         )
+    }
+
+    /// 统一的 windowID 提交:迁移/更新救援记录(每次隐藏前均按最新 frame upsert)+ 索引回调。
+    /// 落点用可用区(救回来要够得着),而 displayFrame 存物理 frame——
+    /// 它是下次恢复时的选屏依据,得跟屏幕拓扑对得上。
+    @discardableResult
+    func commitWindowID(_ newID: CGWindowID, frame: CGRect, screen: ScreenBox, edge: SnapEdge) -> RescueWriteResult {
+        let record = makeRescueRecord(windowID: newID, frame: frame, screen: screen, edge: edge)
 
         let writeResult: RescueWriteResult
         if let old = windowID, old != newID {

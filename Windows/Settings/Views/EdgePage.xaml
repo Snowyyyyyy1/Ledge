@@ -174,7 +174,8 @@
                                     AutomationProperties.Name="{StaticResource RestingOpacity}"
                                     Value="{Binding IndicatorOpacity, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding IndicatorOpacityLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -188,11 +189,13 @@
                         <Grid Grid.Row="1" ColumnSpacing="12" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="48" /></Grid.ColumnDefinitions>
                             <Slider Minimum="24" Maximum="64" StepFrequency="1" MinWidth="0"
+                                    IsEnabled="{Binding IndicatorShowTab}"
                                     Style="{StaticResource SettingsSliderStyle}" VerticalAlignment="Center"
                                     AutomationProperties.Name="{StaticResource IconSize}"
                                     Value="{Binding IndicatorIconSize, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding IndicatorIconSizeLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -229,15 +232,28 @@
                             <Button.Flyout>
                                 <Flyout x:Name="ColorFlyout" Opening="ColorFlyout_Opening">
                                     <StackPanel Spacing="12" Width="300">
-                                        <TextBlock Text="{StaticResource ChooseColor163}" Style="{StaticResource SettingsSectionTitleStyle}" />
+                                        <Grid ColumnSpacing="10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{StaticResource ChooseColor163}" Style="{StaticResource SettingsSectionTitleStyle}" Margin="0" VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Width="22" Height="22" CornerRadius="11"
+                                                    BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}"
+                                                    VerticalAlignment="Center">
+                                                <Border.Background>
+                                                    <SolidColorBrush Color="{x:Bind CustomColorPicker.Color, Mode=OneWay}" />
+                                                </Border.Background>
+                                            </Border>
+                                        </Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <Button Background="#0A84FF" Width="32" Height="32" Tag="#0A84FF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Blue}" />
-                                            <Button Background="#FF453A" Width="32" Height="32" Tag="#FF453A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Red}" />
-                                            <Button Background="#FF9F0A" Width="32" Height="32" Tag="#FF9F0A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Orange}" />
-                                            <Button Background="#30D158" Width="32" Height="32" Tag="#30D158" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Green}" />
-                                            <Button Background="#BF5AF2" Width="32" Height="32" Tag="#BF5AF2" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Purple}" />
-                                            <Button Background="#FFFFFF" Width="32" Height="32" Tag="#FFFFFF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource White}" />
-                                            <Button Background="#000000" Width="32" Height="32" Tag="#000000" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Black}" />
+                                            <Button Background="#0A84FF" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#0A84FF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Blue}" />
+                                            <Button Background="#FF453A" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#FF453A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Red}" />
+                                            <Button Background="#FF9F0A" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#FF9F0A" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Orange}" />
+                                            <Button Background="#30D158" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#30D158" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Green}" />
+                                            <Button Background="#BF5AF2" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#BF5AF2" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Purple}" />
+                                            <Button Background="#FFFFFF" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#FFFFFF" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource White}" />
+                                            <Button Background="#000000" Width="32" Height="32" CornerRadius="16" BorderThickness="1.5" BorderBrush="{ThemeResource SettingsControlBorderBrush}" FocusVisualPrimaryThickness="2" Tag="#000000" Click="PresetColor_Click" AutomationProperties.Name="{StaticResource Black}" />
                                         </StackPanel>
                                         <ColorPicker x:Name="CustomColorPicker" IsAlphaEnabled="False"
                                                      IsHexInputVisible="True" IsColorChannelTextInputVisible="True"
@@ -310,7 +326,8 @@
                                     AutomationProperties.Name="{StaticResource HoverRevealDelay}"
                                     Value="{Binding HoverDelayMs, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding HoverDelayLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -328,7 +345,8 @@
                                     AutomationProperties.Name="{StaticResource AutomaticCollapseDelay}"
                                     Value="{Binding CollapseDwellMs, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding CollapseDwellLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -346,7 +364,8 @@
                                     AutomationProperties.Name="{StaticResource HorizontalTolerance}"
                                     Value="{Binding HoverToleranceX, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding HoverToleranceXLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -364,7 +383,8 @@
                                     AutomationProperties.Name="{StaticResource VerticalTolerance}"
                                     Value="{Binding HoverToleranceY, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding HoverToleranceYLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />
@@ -382,7 +402,8 @@
                                     AutomationProperties.Name="{StaticResource MoveDuration}"
                                     Value="{Binding SlideDurationMs, Mode=TwoWay}" />
                             <TextBlock Grid.Column="1" Text="{Binding SlideDurationLabel}" HorizontalAlignment="Right"
-                                       VerticalAlignment="Center" Style="{StaticResource SettingsDescriptionStyle}" />
+                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"
+                                       Style="{StaticResource SettingsDescriptionStyle}" />
                         </Grid>
                     </Grid>
                     <Rectangle Style="{StaticResource SettingsRowSeparatorStyle}" />

@@ -191,17 +191,24 @@ final class PreviewDelegate: NSObject, NSApplicationDelegate {
         more.addItem(withTitle: "…", action: nil, keyEquivalent: "")   // i18n-ok 预览工具自用
         let rows: [StatusPopoverModel.Row] = empty ? [] : [
             .init(id: UUID(), title: "Finder", subtitle: String(localized: "右边缘"),
-                  icon: AppDisplay.icon(for: "com.apple.finder"), isExpanded: true, actions: more),
+                  icon: AppDisplay.icon(for: "com.apple.finder"), isExpanded: true, actions: more,
+                  edge: .right, isPinned: true, bundleID: "com.apple.finder"),
             .init(id: UUID(), title: "Safari 2", subtitle: String(localized: "左边缘"),
-                  icon: AppDisplay.icon(for: "com.apple.Safari"), isExpanded: false, actions: more),
+                  icon: AppDisplay.icon(for: "com.apple.Safari"), isExpanded: false, actions: more,
+                  edge: .left, isPinned: false, bundleID: "com.apple.Safari"),
         ]
         let model = StatusPopoverModel(
             stateLine: "Ledge 0.1.23", pendingUpdateTitle: nil, rows: rows,
-            frontmostName: "Safari", frontmostEnabled: true
+            frontmostName: "Safari", frontmostEnabled: true,
+            isAccessibilityReady: true, hasManagedApps: !empty,
+            frontmostApp: (bundleID: "com.apple.Safari", name: "Safari",
+                           icon: AppDisplay.icon(for: "com.apple.Safari")),
+            stowHotkeyDisplay: "⌥⌘\\"
         )
         let noop = StatusPopoverActions(
             toggleRow: { _ in }, showRowActions: { _, _ in }, restoreAll: {}, toggleFrontmost: {},
-            installUpdate: {}, openSettings: {}, quit: {}
+            installUpdate: {}, openSettings: {}, quit: {},
+            onStowFrontmost: {}, onOpenAppsSettings: {}, onOpenAccessibilityGuide: {}
         )
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
             guard let self, let button = item.button else { return }

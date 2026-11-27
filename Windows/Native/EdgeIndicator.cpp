@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cwchar>
+#include <deque>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -30,7 +32,24 @@ constexpr double kAppearanceDurationSeconds = 0.14;
 // apps, the canonical executable path is the closest stable App identity.
 // Cache the tint seed, not the resolved COLORREF: the latter must be recomputed
 // when Windows changes between light and dark appearance.
+constexpr std::size_t kMaxIconTintCacheEntries = 64;
 std::unordered_map<std::wstring, std::optional<ledge::core::IconTint>> g_iconTintCache;
+std::deque<std::wstring> g_iconTintCacheOrder;
+
+// Shared dark-mode cache invalidated on WM_SETTINGCHANGE ("ImmersiveColorSet").
+bool g_darkAppearanceCached = false;
+bool g_darkAppearanceValue = false;
+
+bool QuerySystemDarkAppearanceRegistry() noexcept {
+    DWORD value = 1;
+    DWORD size = sizeof(value);
+    if (RegGetValueW(HKEY_CURRENT_USER,
+                     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) {
+        return false;
+    }
+    return value == 0;
+}
 
 LONG ScaleLogical(LONG value, UINT dpi) noexcept {
     const UINT effectiveDpi = dpi == 0 ? USER_DEFAULT_SCREEN_DPI : dpi;
@@ -116,9 +135,14 @@ HICON LoadSmallIcon(const std::wstring& path) {
 
 std::wstring NormalizeAppIdentityKey(const std::wstring& path) {
     if (path.empty()) return {};
-    std::wstring key(32768, L'\0');
-    const DWORD length = GetFullPathNameW(path.c_str(), static_cast<DWORD>(key.size()),
-                                          key.data(), nullptr);
+    std::wstring key(MAX_PATH, L'\0');
+    DWORD length = GetFullPathNameW(path.c_str(), static_cast<DWORD>(key.size()),
+                                    key.data(), nullptr);
+    if (length >= key.size() && length <= 32768) {
+        key.assign(static_cast<std::size_t>(length), L'\0');
+        length = GetFullPathNameW(path.c_str(), static_cast<DWORD>(key.size()),
+                                  key.data(), nullptr);
+    }
     if (length > 0 && length < key.size()) {
         key.resize(length);
     } else {
@@ -134,14 +158,15 @@ std::wstring NormalizeAppIdentityKey(const std::wstring& path) {
 // the indicator: it floats over the wallpaper and over other applications'
 // windows, so the real backdrop is unknowable.
 bool SystemUsesDarkAppearance() noexcept {
-    DWORD value = 1;
-    DWORD size = sizeof(value);
-    if (RegGetValueW(HKEY_CURRENT_USER,
-                     L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                     L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) {
-        return false;
+    if (!g_darkAppearanceCached) {
+        g_darkAppearanceValue = QuerySystemDarkAppearanceRegistry();
+        g_darkAppearanceCached = true;
     }
-    return value == 0;
+    return g_darkAppearanceValue;
+}
+
+void InvalidateSystemDarkAppearanceCache() noexcept {
+    g_darkAppearanceCached = false;
 }
 
 namespace {
@@ -213,7 +238,13 @@ std::optional<ledge::core::IconTint> CachedIconTintForApp(
     if (cached != g_iconTintCache.end()) return cached->second;
 
     const auto tint = TryGetIconTint(icon);
-    g_iconTintCache.emplace(key, tint);
+    if (g_iconTintCache.size() >= kMaxIconTintCacheEntries && !g_iconTintCacheOrder.empty()) {
+        g_iconTintCache.erase(g_iconTintCacheOrder.front());
+        g_iconTintCacheOrder.pop_front();
+    }
+    if (g_iconTintCache.emplace(key, tint).second) {
+        g_iconTintCacheOrder.push_back(key);
+    }
     return tint;
 }
 
@@ -447,9 +478,7 @@ bool EdgeIndicator::Show(const RECT& targetRect, const RECT& workArea, bool righ
 void EdgeIndicator::RefreshIconAccentColor() {
     hasIconAccentColor_ = iconTint_.has_value();
     if (!hasIconAccentColor_) return;
-    // A configuration/identity refresh is an explicit invalidation point, so
-    // do not wait for the periodic theme probe below.
-    nextAppearanceCheckAt_ = 0;
+    InvalidateSystemDarkAppearanceCache();
     darkAppearance_ = SystemUsesDarkAppearance();
     hasAppearance_ = true;
     const ledge::core::Rgb8 resolved =
@@ -553,10 +582,8 @@ void EdgeIndicator::Tick() {
     if (!HasLiveWindow()) return;
 
     // Match macOS viewDidChangeEffectiveAppearance: the stored icon seed is
-    // stable, but its readable on-screen colour follows the current theme.
-    const ULONGLONG now = GetTickCount64();
-    if (!usesCustomColor_ && iconTint_.has_value() && now >= nextAppearanceCheckAt_) {
-        nextAppearanceCheckAt_ = now + 500;
+    // stable, and SystemUsesDarkAppearance() reads the shared dark-mode cache.
+    if (!usesCustomColor_ && iconTint_.has_value()) {
         const bool dark = SystemUsesDarkAppearance();
         if (!hasAppearance_ || dark != darkAppearance_) {
             darkAppearance_ = dark;
@@ -825,6 +852,18 @@ LRESULT EdgeIndicator::HandleMessage(HWND window, UINT message, WPARAM wParam, L
             if (nextDpi != 0 && nextDpi != dpi_) {
                 dpi_ = nextDpi;
                 ApplyLayout(false);
+            }
+            return 0;
+        }
+        case WM_SETTINGCHANGE: {
+            const auto* section = reinterpret_cast<const wchar_t*>(lParam);
+            if (section == nullptr || _wcsicmp(section, L"ImmersiveColorSet") == 0) {
+                InvalidateSystemDarkAppearanceCache();
+                if (!usesCustomColor_ && iconTint_.has_value()) {
+                    RefreshIconAccentColor();
+                    accentColor_ = iconAccentColor_;
+                    if (HasLiveWindow()) InvalidateRect(window_, nullptr, FALSE);
+                }
             }
             return 0;
         }

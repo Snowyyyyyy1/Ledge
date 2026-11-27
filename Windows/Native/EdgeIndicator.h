@@ -16,6 +16,7 @@ namespace ledge::native {
 // Windows "apps use dark theme". Shared by the edge surfaces that draw their
 // own fills (indicator, pin tab).
 bool SystemUsesDarkAppearance() noexcept;
+void InvalidateSystemDarkAppearanceCache() noexcept;
 
 class EdgeIndicator final {
 public:
@@ -114,7 +115,6 @@ private:
     bool hasIconAccentColor_ = false;
     bool hasAppearance_ = false;
     bool darkAppearance_ = false;
-    ULONGLONG nextAppearanceCheckAt_ = 0;
     bool usesCustomColor_ = false;
     HICON appIcon_ = nullptr;
 

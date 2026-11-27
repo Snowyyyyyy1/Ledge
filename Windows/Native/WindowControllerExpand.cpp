@@ -376,7 +376,10 @@ bool WindowController::Collapse(bool restorePinnedOnFailure) {
     RECT current{};
     if (!GetWindowRectChecked(target_, current)) return false;
     const ledge::core::Rect frame = ToCoreRect(current);
-    HMONITOR monitor = MonitorFromWindow(target_, MONITOR_DEFAULTTONEAREST);
+    HMONITOR monitor = AcceptedStowedMonitor();
+    if (!monitor) {
+        monitor = MonitorFromWindow(target_, MONITOR_DEFAULTTONEAREST);
+    }
     MONITORINFO info{};
     info.cbSize = sizeof(info);
     if (!monitor || !GetMonitorInfoW(monitor, &info)) {

@@ -15,7 +15,12 @@ final class SessionCoordinator {
         self?.windowIndex[windowID] != nil
     }
     var sessions: [UUID: WindowSession] = [:] {  // ← 跨文件扩展所需
-        didSet { EdgeTerritoryPublisher.shared.setNeedsPublish() }
+        didSet {
+            EdgeTerritoryPublisher.shared.setNeedsPublish()
+            if oldValue.isEmpty, !sessions.isEmpty, started, !isSystemSleeping, !isShuttingDown {
+                startAudit()
+            }
+        }
     }
     var windowIndex: [CGWindowID: UUID] = [:]  // ← 跨文件扩展所需
     private var eventMonitor: Any?
@@ -62,6 +67,12 @@ final class SessionCoordinator {
         // 拖拽吸附:释放为权威触发(SPEC §4)。窗口拖拽期间 mouseUp 可能被 WindowServer
         // 消费而不派发给全局监听,故用 dragged 事件驱动 + 按钮释放短促轮询双保险;
         // 空闲时(无拖拽)零轮询。
+        dragController.hasManagedSession = { [weak self] pid in
+            self?.sessions.values.contains(where: { $0.pid == pid }) ?? false
+        }
+        dragController.isManagedWindow = { [weak self] windowID in
+            self?.windowIndex[windowID] != nil
+        }
         dragController.onDrop = { [weak self] drop in
             guard let self, !self.isSystemSleeping else { return }
             let epoch = self.lifecycleEpoch
@@ -72,7 +83,7 @@ final class SessionCoordinator {
         }
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseUp, .leftMouseDragged]) { event in
             let isDrag = event.type == .leftMouseDragged
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 guard let owner = SessionCoordinatorHolder.shared, !owner.isSystemSleeping else { return }
                 let controller = owner.dragController
                 if isDrag {
@@ -115,6 +126,9 @@ final class SessionCoordinator {
         // 于是历史里只有它一个,第一次吸附找不到可交还的对象,键盘照样落进屏外窗口(实测)。
         if let front = NSWorkspace.shared.frontmostApplication?.processIdentifier {
             FrontYieldPolicy.record(front, into: &activationHistory)
+        }
+        intentCenter.hasManagedSessions = { [weak self] in
+            !(self?.sessions.isEmpty ?? true)
         }
         intentCenter.onDockClickOnFrontmostApp = { [weak self] bundleID in
             guard let self, !self.isSystemSleeping else { return }

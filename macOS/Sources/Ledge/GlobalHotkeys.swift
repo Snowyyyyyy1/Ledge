@@ -60,7 +60,10 @@ final class GlobalHotkeys {
         case notRunning
         case disabled
         case registered
-        case conflict
+        /// 本应用内两个动作选了同一个组合(由页脚统一提示,不在单行误报"被别的应用占用")
+        case duplicateBinding
+        /// Carbon 返回 eventHotKeyExistsErr(-9878):系统或其他应用已占用这个组合
+        case occupiedByOtherApp
         case failed(OSStatus)
     }
 
@@ -157,7 +160,7 @@ final class GlobalHotkeys {
         // Neither action wins by registration order. Ask for two distinct shortcuts.
         if let reveal, reveal == stow {
             for binding in Binding.allCases {
-                results[binding] = Registration(choice: reveal, state: .conflict)
+                results[binding] = Registration(choice: reveal, state: .duplicateBinding)
             }
             status.registrations = results
             return
@@ -187,7 +190,11 @@ final class GlobalHotkeys {
                 AppLog.info("⌨️ [Hotkey] \(binding) 已注册 \(choice.display)")
             } else {
                 if let ref { effects.unregister(ref) }
-                results[binding] = Registration(choice: choice, state: .failed(code))
+                let occupiedCode = OSStatus(eventHotKeyExistsErr)
+                results[binding] = Registration(
+                    choice: choice,
+                    state: code == occupiedCode ? .occupiedByOtherApp : .failed(code)
+                )
                 AppLog.warning("⚠️ [Hotkey] \(binding) \(choice.display) 注册失败(err=\(code))")
             }
         }

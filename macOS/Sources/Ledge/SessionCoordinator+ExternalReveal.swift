@@ -32,18 +32,22 @@ extension SessionCoordinator {
             }
             guard let self, self.started, !self.isShuttingDown, !self.isSystemSleeping,
                   self.lifecycleEpoch == epoch else { return }
+            let liveOwned = owned.filter { self.sessions[$0.id] === $0 }
+            guard !liveOwned.isEmpty else { return }
+            let liveIDs = Set(liveOwned.map(\.id))
+            let liveTitles = titles.filter { liveIDs.contains($0.id) }
             let target: WindowSession?
-            if let id = ExternalReveal.match(hint: request.titleHint, titles: titles) {
-                target = owned.first { $0.id == id }
+            if let id = ExternalReveal.match(hint: request.titleHint, titles: liveTitles) {
+                target = liveOwned.first { $0.id == id }
             } else {
                 // 对不上就按轮转,但已经展开着的那个不算:请求要的是"把它拿出来",不是开关
-                let waiting = owned.filter { !$0.isExpanded }
+                let waiting = liveOwned.filter { !$0.isExpanded }
                 let next = StowRotation.next(
-                    after: self.rotationCursor, ordered: owned.map(\.id), eligible: Set(waiting.map(\.id))
+                    after: self.rotationCursor, ordered: liveOwned.map(\.id), eligible: Set(waiting.map(\.id))
                 )
-                target = next.flatMap { id in owned.first { $0.id == id } }
+                target = next.flatMap { id in liveOwned.first { $0.id == id } }
             }
-            guard let target else {
+            guard let target, self.sessions[target.id] === target else {
                 AppLog.info("🛰️ [External] \(request.bundleID) 的窗口已经展开着")
                 return
             }
@@ -60,10 +64,12 @@ extension SessionCoordinator {
     /// 窗口标题,读不到为 nil。`windowBox` 是几何驱动持有的当前句柄。
     private static func windowTitle(_ session: WindowSession) async -> String? {
         let box = session.windowBox
-        return await AXExecutor.shared.perform(pid: session.pid, label: "externalRevealTitle") { () -> String? in
+        let pid = session.pid
+        return await AXExecutor.shared.perform(pid: pid, label: "externalRevealTitle") { () -> String? in
             AXExecutor.configureTimeout(box.element, seconds: AXExecutor.discoveryTimeout)
             var ref: CFTypeRef?
             let result = AXUIElementCopyAttributeValue(box.element, kAXTitleAttribute as CFString, &ref)
+            AXExecutor.shared.noteResult(result, pid: pid, context: "externalRevealTitle")
             return result == .success ? ref as? String : nil
         }
     }

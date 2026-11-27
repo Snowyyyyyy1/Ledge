@@ -132,6 +132,37 @@ final class AXExecutor: @unchecked Sendable {
     /// 兜底计时器专用队列:不能借用目标 lane——它正是卡住的那一条
     private let deadlineQueue = DispatchQueue(label: "ledge.ax.deadline", qos: .userInitiated)
 
+    /// 可取消的兜底计时器：op 正常完成时立即撤掉内核 timer，避免 5s 后空唤醒和 continuation 滞留。
+    private final class DeadlineTimer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var source: DispatchSourceTimer?
+
+        init(
+            queue: DispatchQueue,
+            deadline: DispatchTimeInterval,
+            onFire: @escaping @Sendable () -> Void
+        ) {
+            let timer = DispatchSource.makeTimerSource(queue: queue)
+            source = timer
+            timer.schedule(deadline: .now() + deadline, repeating: .never, leeway: .milliseconds(250))
+            timer.setEventHandler { [weak self] in
+                self?.cancel()
+                onFire()
+            }
+            timer.resume()
+        }
+
+        func cancel() {
+            lock.lock()
+            let timer = source
+            source = nil
+            lock.unlock()
+            timer?.cancel()
+        }
+
+        deinit { cancel() }
+    }
+
     /// 保证一次 continuation 只被 resume 一次(超时与正常返回会赛跑)
     private final class ResumeGate: @unchecked Sendable {
         private let lock = NSLock()
@@ -235,7 +266,16 @@ final class AXExecutor: @unchecked Sendable {
         let gate = ResumeGate()
         let enqueuedAt = DispatchTime.now().uptimeNanoseconds
         return await withCheckedContinuation { continuation in
-            let finish: (T?) -> Void = { value in
+            // 兜底:lane 排队没有上限,卡死的 App 会让下面的 block 永远排不上。
+            // 超时按"这次调用没结果"处理(nil),与权限短路、AX 失败走同一条路——
+            // 调用方本来就要应对 nil,不引入新的失败形状。
+            let deadline = DeadlineTimer(queue: self.deadlineQueue, deadline: Self.laneDeadline) {
+                guard gate.claim() else { return }
+                AppLog.warning("[AX] pid=\(pid) 的 \(label) 排队超过 \(Self.laneDeadline) 未执行,按失败返回")
+                continuation.resume(returning: nil)
+            }
+            let finish: @Sendable (T?) -> Void = { value in
+                deadline.cancel()
                 if gate.claim() { continuation.resume(returning: value) }
             }
             lane.queue.async {
@@ -254,7 +294,10 @@ final class AXExecutor: @unchecked Sendable {
                 // messaging timeout 封顶(最长 0.6s),而且与本次改动无关——
                 // "已进入目标进程的调用拦不住"是这一层从来就有的性质,
                 // 由权威提交的 latest-wins + 回读纠偏兜着。
-                if abandonable, gate.isClaimed { return }
+                if abandonable, gate.isClaimed {
+                    deadline.cancel()
+                    return
+                }
                 let began = DispatchTime.now().uptimeNanoseconds
                 let value = op()
                 let elapsed = DispatchTime.now().uptimeNanoseconds - began
@@ -267,14 +310,6 @@ final class AXExecutor: @unchecked Sendable {
                 timing?.record(queueMS: queueMS, executionMS: executionMS)
                 // 超时已经先返回过就别再 resume——重复 resume 是直接崩溃
                 finish(self.isCurrentLane(lane, pid: pid) ? value : nil)
-            }
-            // 兜底:lane 排队没有上限,卡死的 App 会让上面那个 block 永远排不上。
-            // 超时按"这次调用没结果"处理(nil),与权限短路、AX 失败走同一条路——
-            // 调用方本来就要应对 nil,不引入新的失败形状。
-            self.deadlineQueue.asyncAfter(deadline: .now() + Self.laneDeadline) {
-                guard gate.claim() else { return }
-                AppLog.warning("[AX] pid=\(pid) 的 \(label) 排队超过 \(Self.laneDeadline) 未执行,按失败返回")
-                continuation.resume(returning: nil)
             }
         }
     }

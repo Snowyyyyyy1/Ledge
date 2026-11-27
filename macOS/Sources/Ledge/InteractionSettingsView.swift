@@ -12,6 +12,7 @@ import SwiftUI
 struct EdgeSettingsView: View {
     @ObservedObject var config: AppConfig
     @State private var advancedExpanded = false
+    @State private var screenCaptureAuthorized = MirrorPreviewPanel.isScreenCaptureAuthorized
 
     var body: some View {
         Form {
@@ -24,7 +25,10 @@ struct EdgeSettingsView: View {
                     sampleBundleIDs: config.allowedBundleIDs.sorted(),
                     pinOutline: config.pinnedWindowOutline,
                     milliseconds: config.slideDurationMS,
-                    style: config.windowAnimationStyle
+                    style: config.windowAnimationStyle,
+                    railWidth: config.indicatorRailWidth,
+                    hoverDelayMS: config.hoverDelayMS,
+                    collapseDwellMS: config.collapseDwellMS
                 )
             }
 
@@ -58,8 +62,12 @@ struct EdgeSettingsView: View {
                     .fixedSize()
                 } label: {
                     Text("动画")
+                    // 始终保留一行说明,避免在档位与自定义之间切换时行高跳动
                     if EdgeMotion.matching(config.slideDurationMS) == nil {
-                        Text("自定义时长") + Text(verbatim: " \(config.slideDurationMS) ms")
+                        (Text("自定义时长") + Text(verbatim: " \(config.slideDurationMS) ms"))
+                            .monospacedDigit()
+                    } else {
+                        Text("窗口滑出、滑回的速度。")
                     }
                 }
             }
@@ -88,13 +96,16 @@ struct EdgeSettingsView: View {
 
             // 屏幕录制没授权时,镜像固定这一节留在外面:从指示条按 ⌥ 点过来的人
             // (AppDelegate.openInteractionSettings)要一眼看到授权入口,不能先去展开「高级」
-            if !MirrorPreviewPanel.isScreenCaptureAuthorized {
+            if !screenCaptureAuthorized {
                 mirrorSection
             }
 
             Section {
-                advancedToggle
-                if advancedExpanded {
+                SettingsDisclosureRow(
+                    title: "高级",
+                    summary: "延迟、容差、曲线、动画实现",
+                    isExpanded: $advancedExpanded
+                ) {
                     slider("悬停展开延迟", value: intBinding(\.hoverDelayMS), range: 0...800, unit: "ms")
                     slider("移出后收起延迟", value: intBinding(\.collapseDwellMS), range: 0...1000, unit: "ms")
                     slider("水平容差", value: $config.hoverToleranceX, range: 0...100, unit: "pt")
@@ -116,7 +127,12 @@ struct EdgeSettingsView: View {
                         Text("实时代理窗口").tag(WindowAnimationBackend.screenCaptureOverlay)
                     } label: {
                         Text("动画实现")
-                        Text("实时代理窗口需要屏幕录制权限,画面只用于显示,不写入磁盘。")
+                        if config.windowAnimationBackend == .screenCaptureOverlay, !screenCaptureAuthorized {
+                            Text("尚未获得屏幕录制权限,实时代理窗口会自动回退为经典 AX;请先在上方授予屏幕录制权限。")
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text("实时代理窗口需要屏幕录制权限,画面只用于显示,不写入磁盘。")
+                        }
                     }
                     HStack {
                         Spacer()
@@ -125,46 +141,33 @@ struct EdgeSettingsView: View {
                 }
             }
 
-            if advancedExpanded, MirrorPreviewPanel.isScreenCaptureAuthorized {
+            if advancedExpanded, screenCaptureAuthorized {
                 mirrorSection
             }
         }
         .formStyle(.grouped)
+        .onAppear { refreshScreenCaptureStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshScreenCaptureStatus()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .ledgeSettingsDidShow)) { _ in
+            refreshScreenCaptureStatus()
+        }
+    }
+
+    private func refreshScreenCaptureStatus() {
+        screenCaptureAuthorized = MirrorPreviewPanel.isScreenCaptureAuthorized
     }
 
     private var mirrorSection: some View {
         Section {
-            ScreenCapturePermissionRow()
+            ScreenCapturePermissionRow(onStatusChanged: { screenCaptureAuthorized = $0 })
         } header: {
             Text("镜像固定")
         } footer: {
             Text("按住 ⌥ 点击边缘图标,窗口画面会常驻在屏上,真窗口保持收纳;再按一次取消。")
                 .foregroundStyle(.secondary)
         }
-    }
-
-    /// 不用 `DisclosureGroup`:在 grouped Form 里它的焦点环只套住三角(`MetricsDisclosure` 同款理由)
-    private var advancedToggle: some View {
-        Button {
-            withAnimation(.easeOut(duration: 0.15)) { advancedExpanded.toggle() }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(advancedExpanded ? 90 : 0))
-                Text("高级")
-                Spacer(minLength: 0)
-                if !advancedExpanded {
-                    Text("延迟、容差、曲线、动画实现")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(.vertical, 3)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityValue(advancedExpanded ? Text("已展开") : Text("已折叠"))
     }
 
     private var currentFeel: EdgeFeel? {
@@ -254,15 +257,21 @@ struct EdgeSettingsView: View {
 }
 
 /// 悬停容差的设置内示意图。浅色外框就是运行时判定的缓冲区域;
-/// 它只呈现 `SnapGeometry.isPoint` 的矩形外扩,不参与窗口控制。
+/// 固定画布高度并按比例缩放,拖动垂直容差滑块时不会把整个表单推来推去。
 struct HoverTolerancePreview: View {
     let horizontal: Double
     let vertical: Double
 
     private let windowWidth: CGFloat = 180
     private let windowHeight: CGFloat = 68
+    private let canvasHeight: CGFloat = 180
 
     var body: some View {
+        let safeHorizontal = CGFloat(min(max(horizontal, 0), 100))
+        let safeVertical = CGFloat(min(max(vertical, 0), 100))
+        let totalWidth = windowWidth + safeHorizontal * 2
+        let totalHeight = windowHeight + safeVertical * 2
+
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("判定区预览")
@@ -271,46 +280,40 @@ struct HoverTolerancePreview: View {
                     verbatim: "H " + displayValue(horizontal)
                         + " pt · V " + displayValue(vertical) + " pt"
                 )
+                .monospacedDigit()
             }
             .font(.caption)
             .foregroundStyle(.secondary)
 
-            Text("缓冲区按 1:1 pt 绘制")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            GeometryReader { proxy in
+                let maxW = max(1, proxy.size.width - 24)
+                let maxH = max(1, canvasHeight - 20)
+                let scale = min(1, min(maxW / totalWidth, maxH / totalHeight))
 
-            let safeHorizontal = min(max(horizontal, 0), 100)
-            let safeVertical = min(max(vertical, 0), 100)
-            let horizontalPadding = CGFloat(safeHorizontal)
-            let verticalPadding = CGFloat(safeVertical)
-            let previewHeight = max(windowHeight + verticalPadding * 2 + 24, 148)
+                ZStack {
+                    RoundedRectangle(cornerRadius: 11 * scale, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.12))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 11 * scale, style: .continuous)
+                                .strokeBorder(
+                                    Color.accentColor.opacity(0.48),
+                                    style: StrokeStyle(lineWidth: 1, dash: [4, 3])
+                                )
+                        }
+                        .frame(width: totalWidth * scale, height: totalHeight * scale)
 
-            ZStack {
-                RoundedRectangle(cornerRadius: 11)
-                    .fill(Color.accentColor.opacity(0.12))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 11)
-                            .strokeBorder(
-                                Color.accentColor.opacity(0.48),
-                                style: StrokeStyle(lineWidth: 1, dash: [4, 3])
-                            )
-                    }
-                    .frame(
-                        width: windowWidth + horizontalPadding * 2,
-                        height: windowHeight + verticalPadding * 2
-                    )
-
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.accentColor.opacity(0.82))
-                    .frame(width: windowWidth, height: windowHeight)
-                    .overlay {
-                        Text("窗口")
-                            .font(.caption)
-                            .foregroundStyle(.white)
-                    }
+                    RoundedRectangle(cornerRadius: 8 * scale, style: .continuous)
+                        .fill(Color.accentColor.opacity(0.82))
+                        .frame(width: windowWidth * scale, height: windowHeight * scale)
+                        .overlay {
+                            Text("窗口")
+                                .font(.caption)
+                                .foregroundStyle(.white)
+                        }
+                }
+                .frame(width: proxy.size.width, height: canvasHeight)
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: previewHeight)
+            .frame(height: canvasHeight)
 
             HStack(spacing: 14) {
                 legend(color: Color.accentColor.opacity(0.82), title: "窗口")
@@ -327,11 +330,11 @@ struct HoverTolerancePreview: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(Color.primary.opacity(0.045))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.08))
         }
         .accessibilityElement(children: .ignore)
@@ -358,21 +361,7 @@ struct HoverTolerancePreview: View {
     }
 }
 
-/// 屏幕录制权限:被拒过之后系统不再弹窗,只能去设置里改——所以要给授权入口。
-///
-/// **一颗按钮,与「系统 → 权限 → 辅助功能」同形。** 原先是「请求权限」+「打开设置」两颗,
-/// 而用户面对的是同一个诉求("把这个权限给它"),两种长相只会让人以为两处走的是不同机制。
-/// 顺序留在按钮内部:先试系统申请(从没问过的话一下就拿到,不必让人跑一趟设置),
-/// 拿不到再进引导卡片。
 /// 权限总表里"没授权"那一格的标记。
-///
-/// 原先未授权只表现为**一颗按钮**,而已授权是绿色的「已授权」。两种状态一个有文字标识、
-/// 一个没有,于是这张表扫一眼只能看出"哪项已经好了",看不出"哪项还缺"——两行的按钮
-/// 文案还完全一样。而这张表存在的唯一理由就是"用户想不起自己授过什么时来这一页"
-/// (2026-08-16 实拍英文界面时看出来的;此前只按代码读,读不出这种不对称)。
-///
-/// 用图标而不是整句:整句放不下这一行的宽度,而这里要的是**可扫**,不是可读。
-/// 悬停给全句。
 struct PermissionMissingMark: View {
     var body: some View {
         Image(systemName: "exclamationmark.triangle.fill")
@@ -388,6 +377,7 @@ struct ScreenCapturePermissionRow: View {
     var label: Text?
     var help: Text?
     var requestID = 0
+    var onStatusChanged: ((Bool) -> Void)?
 
     @State private var authorized = MirrorPreviewPanel.isScreenCaptureAuthorized
     /// 本次已经请求过一次。重启提示只在请求之后才有意义——没问过就先说"要重启"是噪音
@@ -402,8 +392,10 @@ struct ScreenCapturePermissionRow: View {
                     Label("已授权", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
-                    PermissionMissingMark()
-                    grantButton
+                    HStack(spacing: 6) {
+                        PermissionMissingMark()
+                        grantButton
+                    }
                 }
             } label: {
                 label
@@ -463,10 +455,6 @@ struct ScreenCapturePermissionRow: View {
 
     /// 屏幕录制**授权后必须重开 App 才生效**:运行中的进程调 `CGPreflightScreenCaptureAccess()`
     /// 会一直返回 false,系统自己弹的框里也写着 "may not be able to record … until it is quit"。
-    ///
-    /// 不加这句的话,用户在系统设置里勾完回来,看到的仍是"尚未获得权限"——那一行在说谎,
-    /// 于是他再点一次按钮、再弹一次窗,循环往复。用户报的"为什么每次都要重新请求"里,
-    /// 有一半是这个(另一半是 ad-hoc 签名每次更新换 cdhash,已由 0.1.4 的证书锚定修掉)。
     private var restartHint: some View {
         Text("已经在系统设置里勾选了?屏幕录制权限要完全退出并重新打开 Ledge 才生效。")
             .font(.caption)
@@ -478,16 +466,12 @@ struct ScreenCapturePermissionRow: View {
             // 起点在点击当刻取:await 之后按钮可能已经因状态变化重排,那时的位置不是用户点的位置
             let origin = PermissionGuide.screenRect(of: grantHost)
             Task {
-                // 先试系统申请。必须真的调 SCShareableContent —— preflight 会把唯一
-                // 能触发系统弹窗的调用挡掉(c1c4d26 修过一次的死锁)。从没问过的话
-                // 这一下就拿到了,不该让用户白跑一趟设置。
                 askedOnce = true
                 if await MirrorPreviewPanel.requestScreenCaptureAccess() {
                     authorized = true
+                    onStatusChanged?(true)
                     return
                 }
-                // 被拒过之后系统不再弹窗,只剩设置这条路。走引导卡片而不是裸 deeplink:
-                // 被拒之后"去设置里翻"正是最迷路的一段(与辅助功能同一套理由)
                 PermissionGuide.begin(.screenRecording, from: origin)
             }
         }
@@ -495,6 +479,8 @@ struct ScreenCapturePermissionRow: View {
     }
 
     private func refreshAuthorization() {
-        authorized = MirrorPreviewPanel.isScreenCaptureAuthorized
+        let next = MirrorPreviewPanel.isScreenCaptureAuthorized
+        authorized = next
+        onStatusChanged?(next)
     }
 }

@@ -46,11 +46,16 @@ extension SessionCoordinator {
             return
         }
 
+        // 仅因存在临时收纳会话而放行的同进程其他未受管窗口，拖到边缘不应新建吸附
+        guard allowedBundleIDs.contains(drop.bundleID) else { return }
+
         let session = WindowSession(
             pid: drop.pid, bundleID: drop.bundleID, window: drop.window, rescueStore: rescueStore
         )
         wireSession(session)
         sessions[session.id] = session
+        // 同步占位二级索引:snap() 首次 await 期间若再有拖拽或快捷键命中同一窗口，不得新建重复 session
+        windowIndex[drop.windowID] = session.id
         // 同上:被后一次拖拽取代时,session 归那一轮所有,删掉它窗口就没人管了
         if case .failed = await session.snap(to: edge, windowFrame: drop.frame, screen: drop.screen) {
             let recovery = await session.detachInPlace()

@@ -63,10 +63,10 @@
     <value>The Ledge background app is not ready or is exiting. Try again later.</value>
   </data>
   <data name="TheTwoActionsNeedDifferentShortcutsChoose" xml:space="preserve">
-    <value>The two actions need different shortcuts. Choose another combination on the Shortcuts page.</value>
+    <value>The two actions need different shortcuts. Choose another combination on the System page.</value>
   </data>
   <data name="GlobalShortcutsCouldNotBeRegisteredAnother" xml:space="preserve">
-    <value>Global shortcuts could not be registered (another app may be using them). Disable them or choose another combination on the Shortcuts page. Other settings were not changed.</value>
+    <value>Global shortcuts could not be registered (another app may be using them). Disable them or choose another combination on the System page. Other settings were not changed.</value>
   </data>
   <data name="TheSystemRefusedTheStartupChangePolicy" xml:space="preserve">
     <value>The system refused the startup change (policy or security software may prevent it). Other settings were not changed.</value>
@@ -225,7 +225,7 @@
     <value>No apps yet. Pick a running app below, then drag its window to the left or right edge of the screen.</value>
   </data>
   <data name="NoRecordedAppsYetStowAWindow" xml:space="preserve">
-    <value>No recorded apps yet. Stow a window using the tray, a shortcut or the button above to list its app here.</value>
+    <value>No recorded apps yet. Stow a window using the tray or a shortcut to list its app here.</value>
   </data>
   <data name="NativeSettingsHaveNotLoadedReloadOr" xml:space="preserve">
     <value>Settings have not loaded from Ledge yet. Reload or reopen settings from the tray.</value>

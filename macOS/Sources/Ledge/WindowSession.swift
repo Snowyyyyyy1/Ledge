@@ -73,6 +73,9 @@ final class WindowSession: EdgeIndicatorDelegate {
         didSet {
             geometry.tag = tag
             geometry.windowID = windowID
+            if windowID != oldValue {
+                resumeAXRecoveryWaiters()
+            }
         }
     }
     // 这几项决定 Ledge 公布的边缘占用(EdgeTerritory.swift):变了就登记一次重新发布
@@ -215,9 +218,48 @@ final class WindowSession: EdgeIndicatorDelegate {
     /// 展开态浮在窗口外侧的固定按钮。显示与定位挂在展开监视循环上——
     /// 那个循环本来就每 100ms 采一次几何和鼠标,再开一条并行的更新通路只会多一份会漂的状态
     let pinControl = PinControlPanel()
-    let mirror = MirrorPreviewPanel()  // ← 跨文件扩展所需
+    private var _mirror: MirrorPreviewPanel?
+    /// 按需创建镜像面板:普通收纳/悬停/退出的会话不分配 ScreenCaptureKit 与面板资源
+    var mirror: MirrorPreviewPanel {  // ← 跨文件扩展所需
+        if let _mirror { return _mirror }
+        let panel = MirrorPreviewPanel()
+        panel.onExpandRequest = { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.expand(afterReveal: true)
+            }
+        }
+        panel.onDidHide = { [weak self] in
+            self?.indicator.isMirrorPersistent = false
+        }
+        _mirror = panel
+        return panel
+    }
+    private var _proxyAnimation: WindowProxyAnimation?
     /// Opt-in visual handoff. It never owns placement or AX state.
-    let proxyAnimation = WindowProxyAnimation()
+    var proxyAnimation: WindowProxyAnimation {
+        if let _proxyAnimation { return _proxyAnimation }
+        let proxy = WindowProxyAnimation()
+        _proxyAnimation = proxy
+        return proxy
+    }
+    func hideMirrorIfLoaded() {
+        _mirror?.hide()
+        indicator.isMirrorPersistent = false
+    }
+    func hideTransientMirrorIfLoaded() { _mirror?.hideIfTransient() }
+    var isMirrorPersistent: Bool { _mirror?.isPersistent ?? false }
+    var isMirrorPersistentPending: Bool { _mirror?.isPersistentPending ?? false }
+    var isMirrorPersistentOrPending: Bool { isMirrorPersistent || isMirrorPersistentPending }
+    func cancelProxyAnimationIfLoaded() { _proxyAnimation?.cancelAll() }
+
+    private var geometryTransitionWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    private func resumeGeometryTransitionWaitersIfIdle() {
+        guard !geometryTransitionInFlight, !geometryTransitionWaiters.isEmpty else { return }
+        let waiters = Array(geometryTransitionWaiters.values)
+        geometryTransitionWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
     let rescueStore: RescueStore  // ← 跨文件扩展所需
     var hoverTask: Task<Void, Never>?  // ← 跨文件扩展所需
     /// Hover 的意图轮次。离开指示条时递增,使尚未提交的异步展开失效。
@@ -230,12 +272,22 @@ final class WindowSession: EdgeIndicatorDelegate {
     /// AX 句柄失效且尚未重发现时,禁止所有依赖旧句柄的控制/审计写入。
     var isSuspendedForSleep = false
     // Initial enrollment has not committed placement yet when its animation awaits.
-    var activeManagementEdge: SnapEdge?
+    var activeManagementEdge: SnapEdge? {
+        didSet { resumeGeometryTransitionWaitersIfIdle() }
+    }
     var pinnedRaiseGate: FocusWriteGate?
-    var isAwaitingAXRecovery = false
+    var isAwaitingAXRecovery = false {
+        didSet {
+            if isAwaitingAXRecovery != oldValue { resumeAXRecoveryWaiters() }
+        }
+    }
     var pendingAXRecovery: AXRecoveryTransition?
     var axRediscoveryTask: Task<Void, Never>?
-    var axRediscoveryEpoch: UInt64 = 0
+    var axRediscoveryEpoch: UInt64 = 0 {
+        didSet {
+            if axRediscoveryEpoch != oldValue { resumeAXRecoveryWaiters() }
+        }
+    }
     /// 审计兜底的重发现连续落空了几轮,以及下一轮之前还要跳过几次审计。
     /// 窗口在别的 Space、或 App 长时间不重建 AX 树时,每 2s 一轮 × 5 次 AX 枚举会一直跑
     /// (2026-10 实测日志:微信/AyuGram 单段连续落空上千轮,占满整份日志)。
@@ -268,7 +320,24 @@ final class WindowSession: EdgeIndicatorDelegate {
             // it stale.
             geometry.invalidatePendingWrites()
             focusHandoffGate?.invalidate()
+            resumeAXRecoveryWaiters()
         }
+    }
+    private var axRecoveryWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
+
+    func resumeAXRecoveryWaiters() {
+        guard !axRecoveryWaiters.isEmpty else { return }
+        let waiters = Array(axRecoveryWaiters.values)
+        axRecoveryWaiters.removeAll()
+        for waiter in waiters { waiter.resume() }
+    }
+
+    func registerAXRecoveryWaiter(id: UUID, continuation: CheckedContinuation<Void, Never>) {
+        axRecoveryWaiters[id] = continuation
+    }
+
+    func cancelAXRecoveryWaiter(id: UUID) {
+        axRecoveryWaiters.removeValue(forKey: id)?.resume()
     }
     /// 窗口已挪到屏外,键盘得另找归宿。落到谁头上由 coordinator 裁决——
     /// 只有它同时看得到全部 session 与激活历史(`FrontYieldPolicy` + `FocusOwnership`)
@@ -281,11 +350,15 @@ final class WindowSession: EdgeIndicatorDelegate {
         let token: UInt64
         var intent: ExpandRecoveryIntent
     }
-    private var activeExpand: ActiveExpand?
+    private var activeExpand: ActiveExpand? {
+        didSet { resumeGeometryTransitionWaitersIfIdle() }
+    }
     private var nextExpandToken: UInt64 = 0
     /// 只在令牌守卫通过后读;事务不在时退回 `.none`(activate 默认 true)
     private var activeExpandIntent: ExpandRecoveryIntent { activeExpand?.intent ?? .none }
-    private var activeCollapseToken: UInt64?
+    private var activeCollapseToken: UInt64? {
+        didSet { resumeGeometryTransitionWaitersIfIdle() }
+    }
     private var nextCollapseToken: UInt64 = 0
 
     struct ExpandRecoveryIntent: Equatable {
@@ -338,7 +411,7 @@ final class WindowSession: EdgeIndicatorDelegate {
     @discardableResult
     func invalidateActiveExpand() -> ExpandRecoveryIntent {
         guard let active = activeExpand else { return .none }
-        proxyAnimation.cancelAll()
+        cancelProxyAnimationIfLoaded()
         activeExpand = nil
         return active.intent
     }
@@ -346,7 +419,7 @@ final class WindowSession: EdgeIndicatorDelegate {
     @discardableResult
     func invalidateActiveCollapse() -> Bool {
         guard activeCollapseToken != nil else { return false }
-        proxyAnimation.cancelAll()
+        cancelProxyAnimationIfLoaded()
         activeCollapseToken = nil
         return true
     }
@@ -368,10 +441,19 @@ final class WindowSession: EdgeIndicatorDelegate {
     /// second animation state machine. All callers are already on MainActor.
     func waitForGeometryTransition() async {
         while geometryTransitionInFlight, !Task.isCancelled {
-            do {
-                try await Task.sleep(for: .milliseconds(16))
-            } catch {
-                return
+            let waiterID = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    guard geometryTransitionInFlight, !Task.isCancelled else {
+                        continuation.resume()
+                        return
+                    }
+                    geometryTransitionWaiters[waiterID] = continuation
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.geometryTransitionWaiters.removeValue(forKey: waiterID)?.resume()
+                }
             }
         }
     }
@@ -571,7 +653,7 @@ final class WindowSession: EdgeIndicatorDelegate {
         generation += 1
         hoverTask?.cancel()
         expandedWatchTask?.cancel()
-        mirror.hide()
+        hideMirrorIfLoaded()
         indicator.hide()
         placement = .floating
         applyPinnedState(false)
@@ -734,10 +816,14 @@ final class WindowSession: EdgeIndicatorDelegate {
             retryAXRediscoveryIfNeeded()
             return
         }
+        if case .expanded(let collapsingEdge) = placement, invalidateActiveCollapse() {
+            generation += 1
+            placement = .snapped(collapsingEdge)
+        }
         guard case .snapped = placement else { return }
         // 显式叫回真窗口时,镜像不再是主视图;立即停掉常驻镜像,
         // 不要等身份刷新和其它 await 结束后才清理。
-        mirror.hide()
+        hideMirrorIfLoaded()
         let incoming = ExpandRecoveryIntent(
             isPending: true, afterReveal: afterReveal, activate: activate, pinOnSuccess: pinOnSuccess,
             untimedReveal: untimedReveal
@@ -782,7 +868,9 @@ final class WindowSession: EdgeIndicatorDelegate {
         indicator.hide()
         let currentFrame = CGRect(origin: CGPoint(x: 0, y: snappedY), size: snappedWindowSize)
         let target = SnapGeometry.expandedOrigin(edge: edge, windowFrame: currentFrame, visibleFrame: screen.visible)
-        let origin = SnapGeometry.collapsedOrigin(edge: edge, windowFrame: currentFrame, screen: screen)
+        let fallbackOrigin = SnapGeometry.collapsedOrigin(edge: edge, windowFrame: currentFrame, screen: screen)
+        let origin = WindowSurfaces.bounds(of: windowID)
+            .flatMap { let p = $0.origin; return p.x.isFinite && p.y.isFinite ? p : nil } ?? fallbackOrigin
         let backend = AppConfig.shared.windowAnimationBackend
         let slideAnimationEnabled = AppConfig.shared.isSlideAnimationEnabled
         let animationPlan = await geometry.resolveAnimationPlan(
@@ -963,6 +1051,8 @@ final class WindowSession: EdgeIndicatorDelegate {
         }
 
         let target = SnapGeometry.collapsedOrigin(edge: edge, windowFrame: currentFrame, screen: screen)
+        let collapseOrigin = WindowSurfaces.bounds(of: windowID)
+            .flatMap { let p = $0.origin; return p.x.isFinite && p.y.isFinite ? p : nil } ?? expandedOrigin
         let backend = AppConfig.shared.windowAnimationBackend
         let slideAnimationEnabled = AppConfig.shared.isSlideAnimationEnabled
         let animationPlan = await geometry.resolveAnimationPlan(
@@ -971,13 +1061,13 @@ final class WindowSession: EdgeIndicatorDelegate {
         )
         guard generation == gen, activeCollapseToken == collapseToken else { return .superseded }
         sessionLifecycleTrace(
-            "collapse.begin tag=\(tag) gen=\(gen) token=\(collapseToken) window=\(windowID) edge=\(edge.rawValue) origin=\(sessionPointDescription(expandedOrigin)) target=\(sessionPointDescription(target)) plan=\(String(describing: animationPlan))"
+            "collapse.begin tag=\(tag) gen=\(gen) token=\(collapseToken) window=\(windowID) edge=\(edge.rawValue) origin=\(sessionPointDescription(collapseOrigin)) target=\(sessionPointDescription(target)) plan=\(String(describing: animationPlan))"
         )
         let landed: Bool
         if animationPlan.usesProxy {
             landed = await animateWithProxy(
                 windowID: windowID,
-                from: expandedOrigin,
+                from: collapseOrigin,
                 to: target,
                 size: currentFrame.size,
                 screen: screen,
@@ -991,10 +1081,14 @@ final class WindowSession: EdgeIndicatorDelegate {
             )
         } else {
             landed = await animatePosition(
-                from: expandedOrigin,
+                from: collapseOrigin,
                 to: target,
                 generation: gen,
-                plan: animationPlan
+                plan: animationPlan,
+                isCurrent: { [weak self] in
+                    guard let self else { return false }
+                    return self.generation == gen && self.activeCollapseToken == collapseToken
+                }
             )
         }
         sessionLifecycleTrace(
@@ -1123,24 +1217,42 @@ final class WindowSession: EdgeIndicatorDelegate {
             // 今天已经现形过两次(改签名漏调用点),这里不再复制一次
             defer { if self?.expandedWatchEpoch == epoch { self?.pinControl.hide() } }
             // 收起连续落空后的推迟(`collapseDidNotLand`):这段时间不采样,也就不会再发起收起
-            if startDelay > .zero { try? await Task.sleep(for: startDelay) }
+            if startDelay > .zero {
+                do { try await Task.sleep(for: startDelay) } catch { return }
+            }
+            var lastBounds: CGRect?
+            var boostUntil: TimeInterval = 0
             while let self, !Task.isCancelled, self.generation == gen {
-                try? await Task.sleep(for: .milliseconds(100))
+                let tickInterval: Duration = Self.monotonicNow() < boostUntil
+                    ? .milliseconds(16)
+                    : .milliseconds(100)
+                do { try await Task.sleep(for: tickInterval) } catch { return }
                 guard self.generation == gen else { return }
                 // 固定状态可能在等待期间被用户改掉
                 policy.setPinned(self.isPinned)
                 // 用**当前**几何,不是展开那一刻的:用户可能把展开的窗口拖走或改了大小,
                 // 拿旧矩形算"鼠标在不在窗内"会得出反的结论。单窗口直读,零 AX IPC。
                 // AX 句柄重建可能迁移 windowID;每拍读取当前身份,避免图钉继续追旧窗口。
-                let rect = self.windowID.flatMap { WindowSurfaces.bounds(of: $0) } ?? initialRect
-                let mouseAX = ScreenGeometry.mouseLocationAX()
-                let pinFrames = self.lockedScreenBox.flatMap {
-                    SnapGeometry.pinControlLayout(edge: edge, window: rect, screen: $0.visible)
+                let now = Self.monotonicNow()
+                let liveBounds = self.windowID.flatMap { WindowSurfaces.bounds(of: $0) }
+                if let liveBounds {
+                    if let previous = lastBounds, previous != liveBounds {
+                        boostUntil = now + 0.30
+                    }
+                    lastBounds = liveBounds
                 }
+                let rect = liveBounds ?? initialRect
+                let mouseAX = ScreenGeometry.mouseLocationAX()
+                let screenBox = self.lockedScreenBox
+                let appKitScreenFrame = self.lockedScreen?.frame
+                // 窗口被隐藏/最小化/切到别的 Space 时 liveBounds 为 nil，不得把图钉悬空画在初始位置上
+                let pinFrames = liveBounds != nil
+                    ? screenBox.flatMap { SnapGeometry.pinControlLayout(edge: edge, window: rect, screen: $0.visible) }
+                    : nil
                 // 展开态只保留真实窗口和固定按钮的安全区;收纳图标已在状态提交时隐藏。
                 let inside = SnapGeometry.isWithinExpandedReach(
-                    mouseAX, window: rect, indicator: self.indicatorRectAX(),
-                    edgeTrigger: self.indicatorEdgeTriggerRectAX(),
+                    mouseAX, window: rect, indicator: nil,
+                    edgeTrigger: nil,
                     pinControlSafe: pinFrames?.safe,
                     toleranceX: Self.hoverToleranceX, toleranceY: Self.hoverToleranceY
                 )
@@ -1158,14 +1270,14 @@ final class WindowSession: EdgeIndicatorDelegate {
                         outline: self.isPinned && AppConfig.shared.pinnedWindowOutline,
                         tint: tint,
                         edge: edge,
-                        screenAXFrame: self.lockedScreenFrame,
-                        appKitScreenFrame: self.lockedScreen?.frame
+                        screenAXFrame: screenBox?.full,
+                        appKitScreenFrame: appKitScreenFrame
                     )
                 } else {
                     self.pinControl.hide()
                 }
                 let decision = policy.step(
-                    now: Self.monotonicNow(), mouseInside: inside,
+                    now: now, mouseInside: inside,
                     mouseDown: Self.isPrimaryMouseDown,
                     appActive: NSWorkspace.shared.frontmostApplication?.processIdentifier == ownPID
                 )
@@ -1201,11 +1313,12 @@ final class WindowSession: EdgeIndicatorDelegate {
         from origin: CGPoint,
         to target: CGPoint,
         generation gen: Int,
-        plan: WindowAnimationPlan? = nil
+        plan: WindowAnimationPlan? = nil,
+        isCurrent: (() -> Bool)? = nil
     ) async -> Bool {
         await geometry.animate(
             from: origin, to: target,
-            isCurrent: { [weak self] in self?.generation == gen },
+            isCurrent: isCurrent ?? { [weak self] in self?.generation == gen },
             plan: plan
         )
     }
@@ -1262,6 +1375,9 @@ final class WindowSession: EdgeIndicatorDelegate {
     func pinMirrorPreview(edge: SnapEdge) {
         guard let preview = mirrorPreviewParameters(edge: edge) else { return }
         guard let reservation = mirror.reservePersistentShow() else { return }
+        let app = NSRunningApplication(processIdentifier: pid)
+        let appIcon = app?.icon
+        let tint = IconTint.of(app)
         let sessionGeneration = generation
         Task { @MainActor [weak self] in
             guard let self else { return }
@@ -1272,19 +1388,24 @@ final class WindowSession: EdgeIndicatorDelegate {
                 edge: edge,
                 reservation: reservation,
                 screenAXFrame: preview.screenAXFrame,
-                appKitScreenFrame: preview.appKitScreenFrame
+                appKitScreenFrame: preview.appKitScreenFrame,
+                appIcon: appIcon,
+                tint: tint
             )
             guard self.generation == sessionGeneration, case .snapped = self.placement else {
                 if case .started = result { self.mirror.hide() }
+                self.indicator.isMirrorPersistent = false
                 return
             }
             switch result {
             case .started:
+                self.indicator.isMirrorPersistent = true
                 AppLog.info("🪟 [Mirror] \(self.tag) 镜像已固定(真窗口保持收纳)")
             case .failed:
+                self.indicator.isMirrorPersistent = false
                 AppLog.warning("⚠️ [Mirror] \(self.tag) 镜像固定失败(窗口不可捕获或权限已失效)")
             case .superseded:
-                break
+                self.indicator.isMirrorPersistent = self.isMirrorPersistent
             }
         }
     }
@@ -1330,23 +1451,25 @@ final class WindowSession: EdgeIndicatorDelegate {
 
     /// 收纳态透明交互区的 AX 矩形。展开态没有收纳代理,因此不参与离开判定。
     func indicatorRectAX() -> CGRect? {
-        guard let edge = placement.edge else { return nil }
+        guard case .snapped(let edge) = placement else { return nil }
         return indicatorFramesAX(edge: edge)?.interaction
     }
 
     /// 公布给其他 App 的占用段:收着和展开时都是这段贴边触发区。展开时指示条收起来了,
     /// 但窗口仍贴着这段边,所以照样算 Ledge 的
     var edgeTerritoryRail: EdgeTerritoryRail? {
-        guard let edge = placement.edge, let frame = indicatorEdgeTriggerRectAX(), !frame.isEmpty else { return nil }
+        guard let edge = placement.edge,
+              let frame = indicatorFramesAX(edge: edge)?.edgeTrigger,
+              !frame.isEmpty else { return nil }
         return EdgeTerritoryRail(edge: edge, expanded: isExpanded, frame: frame)
     }
 
     private func indicatorEdgeTriggerRectAX() -> CGRect? {
-        guard let edge = placement.edge else { return nil }
+        guard case .snapped(let edge) = placement else { return nil }
         return indicatorFramesAX(edge: edge)?.edgeTrigger
     }
 
-    func showIndicator(edge: SnapEdge) {
+    func showIndicator(edge: SnapEdge, ignoreAppHiddenCheck: Bool = false) {
         guard !isSuspendedForSleep else {
             indicator.hide()
             return
@@ -1362,9 +1485,14 @@ final class WindowSession: EdgeIndicatorDelegate {
               let sourceAXFrame = indicatorSourceRectAX(),
               let screen = lockedScreenBox else { return }
         let app = NSRunningApplication(processIdentifier: pid)
+        guard ignoreAppHiddenCheck || app?.isHidden != true else {
+            indicator.hide()
+            return
+        }
         indicator.configure(
             edge: edge, appIcon: app?.icon, tint: IconTint.of(app),
-            ordinal: indicatorOrdinal, isPinned: isPinned
+            ordinal: indicatorOrdinal, isPinned: isPinned,
+            isMirrorPersistent: isMirrorPersistent
         )
         indicator.show(
             axFrame: frames.interaction,

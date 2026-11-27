@@ -56,6 +56,20 @@ enum AppFocusProbe {
         /// 前→后 z 序(CGWindowList onScreenOnly 的文档序;与旧 AX 枚举一致,
         /// 实测 2026-08-09)。"眼前那个窗口"就是第一个可用的。
         let windows: [WindowInfo]
+        /// 本次 `CGWindowList([.optionOnScreenOnly])` 枚举到的全部屏上窗口 ID，
+        /// 供调用方复用，避免紧接着再跑一次全系统 WindowServer 扫描。
+        /// 任何行缺失 windowNumber 或空结果二次复核失败时为 nil（保守语义）。
+        let onScreenWindowIDs: Set<CGWindowID>?
+
+        init(
+            reported: CGWindowID?,
+            windows: [WindowInfo],
+            onScreenWindowIDs: Set<CGWindowID>? = nil
+        ) {
+            self.reported = reported
+            self.windows = windows
+            self.onScreenWindowIDs = onScreenWindowIDs
+        }
 
         func window(_ id: CGWindowID) -> WindowInfo? { windows.first { $0.id == id } }
     }
@@ -81,17 +95,47 @@ enum AppFocusProbe {
             return nil
         }
         var windows: [WindowInfo] = []
+        var onScreenIDs = Set<CGWindowID>()
+        onScreenIDs.reserveCapacity(list.count)
+        var complete = true
         for w in list {
+            guard let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value else {
+                complete = false
+                continue
+            }
+            let id = CGWindowID(num)
+            onScreenIDs.insert(id)
             guard (w[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
                   (w[kCGWindowLayer as String] as? NSNumber)?.intValue == 0,
-                  let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
                   let b = w[kCGWindowBounds as String] as? [String: Double] else { continue }
             windows.append(WindowInfo(
-                id: CGWindowID(num),
+                id: id,
                 frame: CGRect(x: b["X"] ?? 0, y: b["Y"] ?? 0, width: b["Width"] ?? 0, height: b["Height"] ?? 0)
             ))
         }
-        return Scan(reported: reported ?? nil, windows: windows)
+        let resolvedOnScreen: Set<CGWindowID>?
+        if !complete {
+            resolvedOnScreen = nil
+        } else if onScreenIDs.isEmpty {
+            // Mirror WindowSurfaces.onScreenWindowIDsResult: confirm an empty census once.
+            if let retry = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] {
+                var retryIDs = Set<CGWindowID>()
+                var retryComplete = true
+                for w in retry {
+                    guard let num = (w[kCGWindowNumber as String] as? NSNumber)?.uint32Value else {
+                        retryComplete = false
+                        break
+                    }
+                    retryIDs.insert(CGWindowID(num))
+                }
+                resolvedOnScreen = retryComplete ? retryIDs : nil
+            } else {
+                resolvedOnScreen = nil
+            }
+        } else {
+            resolvedOnScreen = onScreenIDs
+        }
+        return Scan(reported: reported ?? nil, windows: windows, onScreenWindowIDs: resolvedOnScreen)
     }
 
     /// 把选中的窗口解析回 AX element,并当场校验标准 subrole(07a358f:焦点落在

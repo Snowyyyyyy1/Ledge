@@ -91,9 +91,11 @@ extension WindowSession {
         // `indicatorPointerExited()` is the only unlock point.
         guard !indicatorClickCollapseLock else { return }
         guard case .snapped = placement else { return }
+        // 同步镜像角标点(用户可能通过画中画悬浮关闭按钮或 Option-click 取消了常驻镜像)
+        indicator.isMirrorPersistent = isMirrorPersistent
         // 镜像固定已经是用户主动留下的独立面板。再次经过指示条时只更新
         // tracking,不能把用户拖好的面板重新吸回指示条或重启捕获流。
-        guard !mirror.isPersistent, !mirror.isPersistentPending else { return }
+        guard !isMirrorPersistentOrPending else { return }
         hoverIntentToken &+= 1
         let hoverToken = hoverIntentToken
         let gen = generation
@@ -104,8 +106,8 @@ extension WindowSession {
             guard IndicatorHoverPolicy.decision(
                 placement: self.placement,
                 generationMatches: self.generation == gen,
-                mirrorIsPersistent: self.mirror.isPersistent,
-                mirrorIsPersistentPending: self.mirror.isPersistentPending,
+                mirrorIsPersistent: self.isMirrorPersistent,
+                mirrorIsPersistentPending: self.isMirrorPersistentPending,
                 mouseDown: Self.isPrimaryMouseDown,
                 clickCollapseLockActive: self.indicatorClickCollapseLock
             ) == .expand else { return }
@@ -123,7 +125,8 @@ extension WindowSession {
         hoverIntentToken &+= 1
         hoverTask?.cancel()
         hoverTask = nil
-        mirror.hideIfTransient()
+        hideTransientMirrorIfLoaded()
+        indicator.isMirrorPersistent = isMirrorPersistent
     }
 
     func indicatorPointerExited() {
@@ -188,7 +191,7 @@ extension WindowSession {
             action: #selector(menuToggleMirrorPin), keyEquivalent: ""
         )
         mirrorPin.target = self
-        mirrorPin.state = mirror.isPersistent ? .on : .off
+        mirrorPin.state = isMirrorPersistent ? .on : .off
         if !MirrorPreviewPanel.isScreenCaptureAuthorized {
             mirrorPin.isEnabled = false
             mirrorPin.toolTip = String(localized: "需要屏幕录制权限,在「设置 → 系统 → 权限」里授予。")

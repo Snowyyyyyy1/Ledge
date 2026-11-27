@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import CoreGraphics
 
@@ -24,8 +25,19 @@ final class RescueStore: @unchecked Sendable {
     /// 超过 TTL 的记录视为陈旧,重放时丢弃(App 早已重启或窗口早已不存在)
     static let recordTTL: TimeInterval = 7 * 24 * 3600
 
+    private struct FileFingerprint: Equatable {
+        let inode: UInt64
+        let size: Int64
+        let mode: mode_t
+        let mtimeSec: Int
+        let mtimeNsec: Int
+        let ctimeSec: Int
+        let ctimeNsec: Int
+    }
+
     private let fileURL: URL
     private let lock = NSLock()
+    private var cachedSnapshot: (fingerprint: FileFingerprint, records: [RescueRecord])?
     private let writeData: (Data, URL) throws -> Void
     private let createDirectory: (URL) throws -> Void
     private let durability: DurabilityPolicy
@@ -36,6 +48,7 @@ final class RescueStore: @unchecked Sendable {
         case records([RescueRecord])
         case corrupt(reason: String, backupURL: URL?)
         case unsupportedVersion(Int, backupURL: URL?)
+        case ioError(reason: String)
     }
 
     private enum PayloadReadResult {
@@ -43,6 +56,7 @@ final class RescueStore: @unchecked Sendable {
         case valid(RescuePayload)
         case invalid(reason: String)
         case unsupportedVersion(Int)
+        case ioError(reason: String)
     }
 
     enum DurabilityPolicy: Equatable {
@@ -56,6 +70,7 @@ final class RescueStore: @unchecked Sendable {
     }
 
     enum MutationError: Error, Equatable {
+        case readFailed(String)
         case invalidStoreQuarantineFailed(String)
         case encodingFailed(String)
         case directoryRecreationFailed(String)
@@ -86,13 +101,13 @@ final class RescueStore: @unchecked Sendable {
         switch loadResult() {
         case .records(let records):
             return records
-        case .missing, .corrupt, .unsupportedVersion:
+        case .missing, .corrupt, .unsupportedVersion, .ioError:
             return []
         }
     }
 
     /// 读取状态不能把损坏存档伪装成“没有记录”。保留显式结果，重放器可以记录诊断，
-    /// 调用方也能区分首次运行、成功读取和需要人工处理的存档。
+    /// 调用方也能区分首次运行、成功读取、瞬态 I/O 失败和需要人工处理的存档。
     func loadResult() -> LoadResult {
         lock.lock(); defer { lock.unlock() }
 
@@ -103,12 +118,18 @@ final class RescueStore: @unchecked Sendable {
             let cutoff = Date().timeIntervalSince1970 - Self.recordTTL
             return .records(payload.records.filter { $0.updatedAt >= cutoff })
         case .invalid(let reason):
+            cachedSnapshot = nil
             let backupURL = quarantineInvalidFile(reason: reason)
             return .corrupt(reason: reason, backupURL: backupURL)
         case .unsupportedVersion(let version):
+            cachedSnapshot = nil
             let reason = "版本不匹配: \(version), 当前版本 \(Self.currentVersion)"
             let backupURL = quarantineInvalidFile(reason: reason)
             return .unsupportedVersion(version, backupURL: backupURL)
+        case .ioError(let reason):
+            cachedSnapshot = nil
+            AppLog.warning("[Rescue] 读取存档遇到 I/O 错误(保留原文件不隔离): \(reason)")
+            return .ioError(reason: reason)
         }
     }
 
@@ -142,6 +163,27 @@ final class RescueStore: @unchecked Sendable {
         mutate { $0.removeAll() }
     }
 
+    /// 校验磁盘存档完整未变且已包含语义等价且未超龄的记录（借助 stat 指纹缓存，稳态零读盘）。
+    /// 存档缺失、损坏、版本不兼容或遇到 I/O 错误时一律返回 false（fail-closed），迫使调用方重新落盘。
+    func hasMatchingRecord(
+        _ record: RescueRecord,
+        maxAge: TimeInterval,
+        now: TimeInterval = Date().timeIntervalSince1970
+    ) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard case .valid(let payload) = readPayload() else { return false }
+        return payload.records.contains { existing in
+            existing.bundleID == record.bundleID &&
+            existing.windowID == record.windowID &&
+            existing.pid == record.pid &&
+            existing.visibleFrame == record.visibleFrame &&
+            existing.safeRestoreOrigin == record.safeRestoreOrigin &&
+            existing.displayFrame == record.displayFrame &&
+            now >= existing.updatedAt &&
+            now - existing.updatedAt < maxAge
+        }
+    }
+
     private func mutate(_ change: (inout [RescueRecord]) -> Void) -> Result<Void, MutationError> {
         lock.lock(); defer { lock.unlock() }
         var records: [RescueRecord] = []
@@ -151,13 +193,19 @@ final class RescueStore: @unchecked Sendable {
             break
         case .valid(let payload):
             records = payload.records
+        case .ioError(let reason):
+            cachedSnapshot = nil
+            AppLog.warning("[Rescue] 读取存档遇到 I/O 错误; 跳过本次写入以保留原始救援线索: \(reason)")
+            return .failure(.readFailed(reason))
         case .invalid(let reason):
+            cachedSnapshot = nil
             guard quarantineInvalidFile(reason: reason) != nil else {
                 let error = MutationError.invalidStoreQuarantineFailed("无效存档隔离失败")
                 AppLog.warning("[Rescue] 无法隔离无效存档; 跳过本次写入以保留原始救援线索")
                 return .failure(error)
             }
         case .unsupportedVersion(let version):
+            cachedSnapshot = nil
             let reason = "版本不匹配: \(version), 当前版本 \(Self.currentVersion)"
             guard quarantineInvalidFile(reason: reason) != nil else {
                 let error = MutationError.invalidStoreQuarantineFailed("不兼容存档隔离失败")
@@ -178,8 +226,10 @@ final class RescueStore: @unchecked Sendable {
             let data = try encoder.encode(RescuePayload(version: Self.currentVersion, records: records))
             do {
                 try persist(data)
+                updateCacheAfterPersist(records)
                 return .success(())
             } catch let firstError {
+                cachedSnapshot = nil
                 do {
                     try createDirectory(fileURL.deletingLastPathComponent())
                 } catch {
@@ -190,8 +240,10 @@ final class RescueStore: @unchecked Sendable {
                 }
                 do {
                     try persist(data)
+                    updateCacheAfterPersist(records)
                     return .success(())
                 } catch let retryError {
+                    cachedSnapshot = nil
                     let result: Result<Void, MutationError>
                     switch firstError {
                     case let error as DurabilityFailure:
@@ -214,6 +266,32 @@ final class RescueStore: @unchecked Sendable {
         }
     }
 
+    private func currentFingerprint() -> Result<FileFingerprint?, POSIXError> {
+        var st = stat()
+        if stat(fileURL.path, &st) != 0 {
+            let code = POSIXErrorCode(rawValue: errno) ?? .EIO
+            if code == .ENOENT || code == .ENOTDIR { return .success(nil) }
+            return .failure(POSIXError(code))
+        }
+        return .success(FileFingerprint(
+            inode: st.st_ino,
+            size: st.st_size,
+            mode: st.st_mode,
+            mtimeSec: st.st_mtimespec.tv_sec,
+            mtimeNsec: st.st_mtimespec.tv_nsec,
+            ctimeSec: st.st_ctimespec.tv_sec,
+            ctimeNsec: st.st_ctimespec.tv_nsec
+        ))
+    }
+
+    private func updateCacheAfterPersist(_ records: [RescueRecord]) {
+        if case .success(let fingerprint?) = currentFingerprint() {
+            cachedSnapshot = (fingerprint, records)
+        } else {
+            cachedSnapshot = nil
+        }
+    }
+
     private struct DurabilityFailure: LocalizedError {
         let underlying: Error
         var errorDescription: String? { underlying.localizedDescription }
@@ -231,25 +309,46 @@ final class RescueStore: @unchecked Sendable {
     }
 
     private func readPayload() -> PayloadReadResult {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        let fingerprint: FileFingerprint
+        switch currentFingerprint() {
+        case .success(nil):
+            cachedSnapshot = nil
             return .missing
+        case .success(let current?):
+            if let cached = cachedSnapshot, cached.fingerprint == current {
+                return .valid(RescuePayload(version: Self.currentVersion, records: cached.records))
+            }
+            fingerprint = current
+        case .failure(let error):
+            cachedSnapshot = nil
+            return .ioError(reason: "读取元信息失败: \(error.localizedDescription)")
         }
 
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
+        } catch let error as NSError
+            where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError {
+            cachedSnapshot = nil
+            return .missing
         } catch {
-            return .invalid(reason: "读取失败: \(error.localizedDescription)")
+            cachedSnapshot = nil
+            return .ioError(reason: "读取失败: \(error.localizedDescription)")
         }
 
         let payload: RescuePayload
         do {
             payload = try JSONDecoder().decode(RescuePayload.self, from: data)
         } catch {
+            cachedSnapshot = nil
             return .invalid(reason: "解码失败: \(error.localizedDescription)")
         }
 
-        guard payload.version == Self.currentVersion else { return .unsupportedVersion(payload.version) }
+        guard payload.version == Self.currentVersion else {
+            cachedSnapshot = nil
+            return .unsupportedVersion(payload.version)
+        }
+        cachedSnapshot = (fingerprint, payload.records)
         return .valid(payload)
     }
 

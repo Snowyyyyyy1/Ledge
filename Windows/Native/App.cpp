@@ -1,6 +1,7 @@
 #include "App.h"
 
 #include "DestroyGenerations.h"
+#include "EdgeIndicator.h"
 #include "Log.h"
 #include "SettingsProtocol.h"
 #include "TickPolicy.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -2547,6 +2549,13 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             RefreshTrayPresentation();
         }
         return 0;
+    }
+
+    if (message == WM_SETTINGCHANGE) {
+        const auto* section = reinterpret_cast<const wchar_t*>(lParam);
+        if (section == nullptr || _wcsicmp(section, L"ImmersiveColorSet") == 0) {
+            InvalidateSystemDarkAppearanceCache();
+        }
     }
 
     switch (message) {

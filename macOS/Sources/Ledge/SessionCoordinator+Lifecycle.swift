@@ -18,7 +18,10 @@ extension SessionCoordinator {
         let owned = sessions.values.filter { $0.pid == app.processIdentifier }
         guard !owned.isEmpty else { return }
         AppLog.info("🙈 [Coordinator] \(app.bundleIdentifier ?? "?") 已隐藏,收起 \(owned.count) 条指示条(窗口与收纳态不动)")
-        for session in owned { session.indicator.hide() }
+        for session in owned {
+            session.indicator.hide()
+            session.pinControl.hide()
+        }
     }
 
     /// 取消隐藏。**AppKit 会在这一刻把出屏的窗口夹回屏内**(2026-08-10 实测:收纳在
@@ -35,7 +38,7 @@ extension SessionCoordinator {
             // 指示条按 session 状态直接放回,不查屏上集合:窗口按定义正在回来,
             // 而这一刻它是否已经重新登记为 onScreen 并无保证,查了反而会判成"还不该显示"
             if let edge = session.placement.edge {
-                session.showIndicator(edge: edge)
+                session.showIndicator(edge: edge, ignoreAppHiddenCheck: true)
             }
             session.enterCompatPolling(reason: "App 取消隐藏")
         }
@@ -66,7 +69,26 @@ extension SessionCoordinator {
                       self.screenTopologyGeneration == topologyGeneration else { return }
                 guard let previous = session.lockedScreenFrame else { continue }
                 guard let home = SnapGeometry.rehomeScreen(previous: previous, screens: screens) else { continue }
-                if home == previous, screens.contains(previous) { continue }   // 这块屏没受影响
+                if home == previous, screens.contains(previous) {
+                    // 物理屏未变：仅对收纳态检查 visibleFrame（Dock/菜单栏变化）；
+                    // Y 需重夹时走完整 rehome，否则只刷新指示条，避免打断展开态动画或拖移中的窗口。
+                    if case .snapped(let edge) = session.placement {
+                        let visible = ScreenGeometry.visibleFrameAX(for: home)
+                        let clamped = SnapGeometry.clampY(
+                            session.snappedY,
+                            height: session.snappedWindowSize.height,
+                            visibleFrame: visible
+                        )
+                        if abs(clamped - session.snappedY) > 0.5 {
+                            _ = await session.rehome(to: home)
+                            guard !Task.isCancelled, !self.isShuttingDown,
+                                  self.screenTopologyGeneration == topologyGeneration else { return }
+                        } else {
+                            session.showIndicator(edge: edge)
+                        }
+                    }
+                    continue
+                }
                 _ = await session.rehome(to: home)
                 guard !Task.isCancelled, !self.isShuttingDown,
                       self.screenTopologyGeneration == topologyGeneration else { return }
@@ -203,11 +225,10 @@ extension SessionCoordinator {
                 let suspended = self.sessions.values.filter { $0.isSuspendedForSleep }
                 guard !suspended.isEmpty else { return }
                 // A session with an invalid AX handle owns its own bounded
-                // rediscovery budget. Do not restart that five-attempt lane on
-                // every wake backoff tick; the normal audit cadence will retry
-                // it after this wake sweep completes, while other suspended
-                // sessions still benefit from the remaining wake retries.
-                guard !suspended.contains(where: { $0.isAwaitingAXRecovery }) else { return }
+                // rediscovery budget. Stop the wake retry lane only when every
+                // remaining suspended session is already awaiting AX recovery,
+                // so other suspended sessions still benefit from wake retries.
+                guard !suspended.allSatisfy(\.isAwaitingAXRecovery) else { return }
             }
         }
         AppLog.info("☀️ [Coordinator] 设备唤醒,按成功观测恢复原窗口,不激活应用")
@@ -218,25 +239,40 @@ extension SessionCoordinator {
     /// 节拍间隔 = 兼容轮询的频率;全量审计每 N 拍跑一次。单一定时器驱动两级频率,
     /// 常态下只有低频那一档在跑(SPEC §12:无 10Hz 级常驻轮询,低频审计允许存在)。
     private static let auditTick: Duration = .seconds(2)
+    private static let idleAuditTick: Duration = .seconds(30)
     private static let wakeRecoveryBackoff: [Duration] = [
         .milliseconds(250), .seconds(1), .seconds(2), .seconds(4)
     ]
     private static let fullSweepEveryTicks = 5   // 2s × 5 = 10s 全量
 
     /// 事件驱动覆盖 ~90% 的 App(Spike3),剩下的靠这里兜底。
-    /// 审计只在有 session 时才真正干活;空转的代价是每 2s 一次数组判空。
+    /// 无受管窗口时放宽到低频节拍(idleAuditTick),首个窗口收纳时立即切回 2s 常规节拍。
     func startAudit() {  // ← 跨文件扩展所需
         auditTask?.cancel()
         auditTask = Task { @MainActor [weak self] in
             var tick = 0
             while true {
+                let delay: Duration
+                if let self {
+                    guard !Task.isCancelled, self.started, !self.isShuttingDown else { return }
+                    delay = self.sessions.isEmpty ? Self.idleAuditTick : Self.auditTick
+                } else {
+                    return
+                }
                 // 不用 `try?`:它在 Task 已取消时立即返回并吞掉错误,会把节流退化成空转
                 // (SPEC §5 记录的自造 bug)。这里显式 return。
-                do { try await Task.sleep(for: Self.auditTick) } catch { return }
-                guard let self else { return }
-                guard !Task.isCancelled, self.started, !self.isShuttingDown else { return }
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, !Task.isCancelled, self.started, !self.isShuttingDown else { return }
+                if self.sessions.isEmpty {
+                    tick = 0
+                    await self.runAudit(fullSweep: false)
+                    continue
+                }
                 tick += 1
-                await self.runAudit(fullSweep: tick % Self.fullSweepEveryTicks == 0)
+                let isFullSweep = tick % Self.fullSweepEveryTicks == 0
+                await WindowSurfaces.withSweepSnapshot {
+                    await self.runAudit(fullSweep: isFullSweep)
+                }
             }
         }
     }
@@ -358,9 +394,11 @@ extension SessionCoordinator {
             return app.bundleIdentifier == nil || session.bundleID == app.bundleIdentifier
         }
         guard !dead.isEmpty else {
-            // 即使 session 已被审计/释放,旧 lane 也可能还在排队。没有这道释放,
-            // PID 复用时旧 AX 队列会继续占着资源,新一轮只能等到 5s 兜底。
-            AXExecutor.shared.releaseLane(for: pid)
+            // 即使 session 已被审计/释放,旧 lane 也可能还在排队。但若同一 PID 已被
+            // 新进程复用且存在存活 session,绝不能释放新进程的 AX lane。
+            if !sessions.values.contains(where: { $0.pid == pid }) {
+                AXExecutor.shared.releaseLane(for: pid)
+            }
             return
         }
         // `dropRescueRecord: false` 是这次修复的要点(2026-08-10 实测更正)。
@@ -374,7 +412,9 @@ extension SessionCoordinator {
         for session in dead {
             session.releaseAfterWindowGone(reason: "App 退出", dropRescueRecord: false)
         }
-        AXExecutor.shared.releaseLane(for: pid)
+        if !sessions.values.contains(where: { $0.pid == pid }) {
+            AXExecutor.shared.releaseLane(for: pid)
+        }
         AppLog.info("🗑️ [Coordinator] \(app.bundleIdentifier ?? "?") 退出,释放 \(dead.count) 个 session(救援记录保留待收编)")
     }
 

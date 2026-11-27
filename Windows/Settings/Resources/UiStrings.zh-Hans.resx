@@ -63,10 +63,10 @@
     <value>Ledge 后台程序尚未就绪或正在退出，请稍后重试。</value>
   </data>
   <data name="TheTwoActionsNeedDifferentShortcutsChoose" xml:space="preserve">
-    <value>两个动作不能使用相同的快捷键；请在“快捷键”页改用不同的组合。</value>
+    <value>两个动作不能使用相同的快捷键；请在“系统”页改用不同的组合。</value>
   </data>
   <data name="GlobalShortcutsCouldNotBeRegisteredAnother" xml:space="preserve">
-    <value>全局快捷键无法注册（可能已被其他程序占用）。请在“快捷键”页关闭或改用其他组合；本次其他设置未被修改。</value>
+    <value>全局快捷键无法注册（可能已被其他程序占用）。请在“系统”页关闭或改用其他组合；本次其他设置未被修改。</value>
   </data>
   <data name="TheSystemRefusedTheStartupChangePolicy" xml:space="preserve">
     <value>系统拒绝修改“登录时启动”项（可能被策略或安全软件拦截）；本次其他设置未被修改。</value>
@@ -225,7 +225,7 @@
     <value>还没有应用。在下面选一个正在运行的应用，再把它的窗口拖到屏幕左边或右边。</value>
   </data>
   <data name="NoRecordedAppsYetStowAWindow" xml:space="preserve">
-    <value>还没有记录。用托盘、快捷键或上面的按钮收纳一个窗口后，它的应用会出现在这里。</value>
+    <value>还没有记录。用托盘或快捷键收纳一个窗口后，它的应用会出现在这里。</value>
   </data>
   <data name="NativeSettingsHaveNotLoadedReloadOr" xml:space="preserve">
     <value>尚未读取 Ledge 后台程序设置，请先重新读取或从托盘重新打开设置。</value>

@@ -278,7 +278,10 @@ void ExpandedWatchPolicy::begin(bool afterReveal, double now, double revealGrace
 
 void ExpandedWatchPolicy::setPinned(bool pinned) noexcept {
     pinned_ = pinned;
-    if (pinned_) hasOutsideSince_ = false;
+    if (pinned_) {
+        phase_ = ExpandedWatchPhase::tracking;
+        hasOutsideSince_ = false;
+    }
 }
 
 ExpandedWatchDecision ExpandedWatchPolicy::step(double now, bool mouseInside,

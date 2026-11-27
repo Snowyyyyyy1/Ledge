@@ -196,6 +196,10 @@ final class AppConfig: ObservableObject {
         }
     }
 
+    /// 本次进程启动时生效的语言。挂在单例而不是 View 的 `@State` 上:
+    /// 切走标签页再切回来时 View 会重建,重启提示不能跟着消失。
+    let launchLanguage: AppLanguage
+
     // MARK: - 指示条外观(不重建 session,但要抵达已在屏上的指示条)
 
     /// 是否显示收纳态的 App 图标入口。key 名保留旧的 `ShowTab` 以兼容已有配置。
@@ -262,6 +266,7 @@ final class AppConfig: ObservableObject {
     private var loaded = false
 
     private init() {
+        launchLanguage = Self.appLanguageFromOwnDomain()
         // One-time migration off the dynamic EUI-owner driver. Runs before normal
         // property loading because `loaded` deliberately suppresses didSet writes;
         // the rule itself (preserve stored values, backfill only when absent) lives in
@@ -343,7 +348,7 @@ final class AppConfig: ObservableObject {
         if let raw = defaults.string(forKey: Key.indicatorCustomColor), NSColor(hexString: raw) != nil {
             indicatorCustomColor = raw
         }
-        language = Self.appLanguageFromOwnDomain()
+        language = launchLanguage
         loaded = true
     }
 

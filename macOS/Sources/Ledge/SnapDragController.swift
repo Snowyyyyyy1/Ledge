@@ -42,24 +42,34 @@ final class SnapDragController {
     private static let sampleInterval: Duration = .milliseconds(60)
 
     var onDrop: ((Drop) -> Void)?
+    /// 已存在受管会话的 PID（如快捷键临时收纳的窗口）允许进入采样，
+    /// 再由 `isManagedWindow` 按窗口级精确把关，避免同进程未受管兄弟窗亮起虚假预览。
+    var hasManagedSession: @MainActor (pid_t) -> Bool = { _ in false }
+    var isManagedWindow: @MainActor (CGWindowID) -> Bool = { _ in false }
 
     private var tracker = DragTracker()
     private var bundleID: String?
+    private var dragAppIcon: NSImage?
     /// 本轮拖拽的窗口身份:首帧 AX 解析一次后缓存,之后所有几何读取都走 WindowServer
     private var window: (window: AXElementBox, windowID: CGWindowID)?
     private var watchTask: Task<Void, Never>?
     private var preview: Snapshot?
     private let previewPanel = SnapPreviewPanel()
 
+    private func isDragAdmitted(bundleID: String, pid: pid_t) -> Bool {
+        AppConfig.shared.allowedBundleIDs.contains(bundleID) || hasManagedSession(pid)
+    }
+
     // MARK: - 轮次
 
-    /// 拖拽进行中:allowlist 命中才开轮次(HARDENING §2:任意 App 拖拽不再唤起循环)
+    /// 拖拽进行中:allowlist 命中或存在受管会话才开轮次(HARDENING §2:任意 App 拖拽不再唤起循环)
     func noteDragInProgress() {
         guard !tracker.isActive else { return }
         guard let app = NSWorkspace.shared.frontmostApplication,
               let id = app.bundleIdentifier,
-              AppConfig.shared.allowedBundleIDs.contains(id) else { return }
+              isDragAdmitted(bundleID: id, pid: app.processIdentifier) else { return }
         bundleID = id
+        dragAppIcon = app.icon
         window = nil
         let generation = tracker.begin(pid: app.processIdentifier)
         watchTask?.cancel()
@@ -119,6 +129,7 @@ final class SnapDragController {
         watchTask = nil
         clearPreview()
         bundleID = nil
+        dragAppIcon = nil
         window = nil
     }
 
@@ -188,7 +199,7 @@ final class SnapDragController {
         guard let frontmost = NSWorkspace.shared.frontmostApplication,
               frontmost.processIdentifier == pid,
               frontmost.bundleIdentifier == bundleID,
-              AppConfig.shared.allowedBundleIDs.contains(bundleID) else { return clearPreview() }
+              isDragAdmitted(bundleID: bundleID, pid: pid) else { return clearPreview() }
         let probe = await Self.probeFocusedStandardWindow(pid: pid)
         // await 后重校验:轮次已结束或已换轮 → 结果作废,且不得复活预览
         guard tracker.generation == generation, tracker.isActive else { return }
@@ -211,6 +222,10 @@ final class SnapDragController {
         generation: UInt64, pid: pid_t, bundleID: String,
         window element: AXElementBox, windowID: CGWindowID, frame: CGRect
     ) {
+        // 窗口级准入:仅放行受管列表应用或已受管的临时窗口，同进程其他未受管兄弟窗不得显示预览或触发触感
+        guard AppConfig.shared.allowedBundleIDs.contains(bundleID) || isManagedWindow(windowID) else {
+            return clearPreview()
+        }
         // baseline 必须建立且位移达标才 armed(堵住"贴边窗口内选文字误预览";HARDENING §2)
         guard tracker.acceptSample(
             generation: generation, pid: pid, windowID: windowID,
@@ -226,6 +241,7 @@ final class SnapDragController {
         ) else { return clearPreview() }
 
         if preview?.edge != edge {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
             AppLog.info("💡 [Drag] 吸附预览亮起: \(edge.rawValue)")
         }
         preview = Snapshot(
@@ -233,6 +249,10 @@ final class SnapDragController {
             window: element, frame: frame, screen: screen,
             edge: edge, sampledAt: Date()
         )
+        let edgeDistance: CGFloat = edge == .left
+            ? max(0, frame.minX - screen.visible.minX)
+            : max(0, screen.visible.maxX - frame.maxX)
+        let proximity = min(max(1 - edgeDistance / max(SnapGeometry.edgeProximity, 1), 0), 1)
         previewPanel.show(
             edge: edge,
             axFrame: SnapGeometry.indicatorPreviewFrame(
@@ -240,7 +260,9 @@ final class SnapDragController {
             ),
             pid: pid,
             screenAXFrame: screen.full,
-            appKitScreenFrame: appKitScreen.frame
+            appKitScreenFrame: appKitScreen.frame,
+            proximity: proximity,
+            appIcon: dragAppIcon
         )
     }
 

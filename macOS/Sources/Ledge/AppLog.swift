@@ -7,7 +7,6 @@ import os
 enum AppLog {
     private static let logger = Logger(subsystem: "com.snowyy.ledge", category: "app")
     static let mirror = LogFileMirror()
-    private static let decorationPattern = "[\\p{So}\\p{Sk}\\p{Cf}\\p{Mn}]"
 
     static func info(_ message: String) {
         emit(level: "INFO", message: message)
@@ -17,13 +16,32 @@ enum AppLog {
         emit(level: "WARN", message: message)
     }
 
+    /// 过滤装饰性 Unicode 标量（符号、修饰符、格式符、组合附加符）。
+    private static func isDecoration(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .otherSymbol, .modifierSymbol, .format, .nonspacingMark:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func stripDecorations(_ line: String) -> String {
+        let scalars = line.unicodeScalars
+        guard scalars.contains(where: isDecoration) else {
+            return line.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        var filtered = String.UnicodeScalarView()
+        filtered.reserveCapacity(scalars.count)
+        for scalar in scalars where !isDecoration(scalar) {
+            filtered.append(scalar)
+        }
+        return String(filtered).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func normalizedLines(_ message: String) -> [String] {
         message.components(separatedBy: .newlines)
-            .map { line in
-                line
-                    .replacingOccurrences(of: decorationPattern, with: "", options: .regularExpression)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            }
+            .map(stripDecorations)
             .filter { !$0.isEmpty }
     }
 

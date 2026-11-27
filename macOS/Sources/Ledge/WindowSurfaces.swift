@@ -136,37 +136,95 @@ enum WindowSurfaces {
         case unavailable
     }
 
-    static func presence(windowID: CGWindowID, pid: pid_t) -> Presence {
+    /// 一次全系统 `CGWindowListCopyWindowInfo([.optionAll])` 的只读快照，
+    /// 供整轮审计在所有 session 间共享。
+    struct WindowListSnapshot: Sendable {
+        fileprivate struct Entry: Sendable {
+            let ownerPID: pid_t?
+            let windowID: CGWindowID?
+        }
+
+        /// 表示本轮全表枚举本身失败/不可用；传入 `presence(..., in:)` 会直接返回 `.unavailable`。
+        static let unavailable = WindowListSnapshot(entries: nil, capturedAt: ContinuousClock.now)
+
+        fileprivate let entries: [Entry]?
+        fileprivate let capturedAt: ContinuousClock.Instant
+    }
+
+    /// 审计快照的正向复用上限：只在 250ms 内作为 `.present` 证据复用，避免泄露到延迟任务中产生过期判断。
+    private static let sweepSnapshotPositiveTTL: Duration = .milliseconds(250)
+
+    /// 单轮审计通过 `withSweepSnapshot` 注入的共享全表快照；未在作用域内时为 nil。
+    @TaskLocal private static var sweepSnapshot: WindowListSnapshot?
+
+    /// 后台抓取一次全系统 `optionAll` 快照并在整个异步调用树内共享给 `presence(windowID:pid:)` 的正向存在判定。
+    @MainActor
+    static func withSweepSnapshot(_ body: @MainActor () async -> Void) async {
+        let snapshot = await captureAllSnapshotAsync() ?? .unavailable
+        await $sweepSnapshot.withValue(snapshot) {
+            await body()
+        }
+    }
+
+    static func captureAllSnapshot() -> WindowListSnapshot? {
+        let capturedAt = ContinuousClock.now
         guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
-            return .unavailable
+            return nil
         }
         // CGWindowList has no success flag. An empty census is therefore confirmed once
         // before it becomes negative evidence. This is intentionally conservative: a
         // transient empty/failed bridge retains the session and its rescue record.
+        let effective: [[String: Any]]
         if list.isEmpty {
             guard let retry = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID)
                     as? [[String: Any]],
-                  !retry.isEmpty else { return .unavailable }
-            return presence(in: retry, windowID: windowID, pid: pid)
+                  !retry.isEmpty else { return nil }
+            effective = retry
+        } else {
+            effective = list
         }
-        return presence(in: list, windowID: windowID, pid: pid)
+        let entries = effective.map { info in
+            WindowListSnapshot.Entry(
+                ownerPID: info[kCGWindowOwnerPID as String] as? pid_t,
+                windowID: info[kCGWindowNumber as String] as? CGWindowID
+            )
+        }
+        return WindowListSnapshot(entries: entries, capturedAt: capturedAt)
     }
 
-    private static func presence(
-        in list: [[String: Any]], windowID: CGWindowID, pid: pid_t
-    ) -> Presence {
+    /// 在后台队列抓取全系统快照，避免把 6–21ms 的 WindowServer 枚举放在主线程。
+    static func captureAllSnapshotAsync() async -> WindowListSnapshot? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: captureAllSnapshot())
+            }
+        }
+    }
+
+    static func presence(windowID: CGWindowID, pid: pid_t, in snapshot: WindowListSnapshot) -> Presence {
+        guard let entries = snapshot.entries else { return .unavailable }
         // 存在性只问身份,不经过几何候选过滤:缺 bounds 或非 layer 0 都不等于窗口消失。
         // 某项身份读不全时,除非已知字段排除了目标,否则不能把整张列表当作否定证据。
         var result = Presence.absent
-        for info in list {
-            let owner = info[kCGWindowOwnerPID as String] as? pid_t
-            let number = info[kCGWindowNumber as String] as? CGWindowID
-            if let owner, owner != pid { continue }
-            if let number, number != windowID { continue }
-            if owner != nil, number != nil { return .present }
+        for entry in entries {
+            if let owner = entry.ownerPID, owner != pid { continue }
+            if let number = entry.windowID, number != windowID { continue }
+            if entry.ownerPID != nil, entry.windowID != nil { return .present }
             result = .unavailable
         }
         return result
+    }
+
+    static func presence(windowID: CGWindowID, pid: pid_t) -> Presence {
+        // 仅将 250ms 内的共享快照作为正向存在证据；任何 .absent / .unavailable 都走实时重读，
+        // 绝不用缓存快照作为删除救援记录的否定依据。
+        if let snapshot = sweepSnapshot,
+           snapshot.capturedAt.duration(to: ContinuousClock.now) <= sweepSnapshotPositiveTTL,
+           presence(windowID: windowID, pid: pid, in: snapshot) == .present {
+            return .present
+        }
+        guard let snapshot = captureAllSnapshot() else { return .unavailable }
+        return presence(windowID: windowID, pid: pid, in: snapshot)
     }
 
     /// 某进程的普通层窗口(layer 0)及几何。崩溃救援换了身份之后靠它列几何认领的候选(SPEC §8)。

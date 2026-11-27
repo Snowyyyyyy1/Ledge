@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import SwiftUI
 
 // 设置 → 系统 的关于头与调用统计(2026-10-12 三区重构前是独立的「关于」页)。
@@ -37,14 +38,18 @@ struct AboutSummary: View {
 
 /// 系统能力自检:回答"我这台机器升级后还能用吗"。
 /// 报的是**实测**结果,不是"符号解析到了"——后者恒为真,等于什么都没说
-/// (实测 macOS 27:跨进程写返回成功却什么也不做)。
+/// (实测 macOS 27:跨进程写返回成功却什么也不做,几何移出才是主链路)。
 struct CapabilityRows: View {
     var body: some View {
         LabeledContent {
             capability(PrivateAPI.isAlphaEffective)
         } label: {
-            Text("窗口隐身")
-            Text("依赖未公开的系统接口,系统大版本升级后可能失效。")
+            Text("窗口隐藏方式")
+            if PrivateAPI.isAlphaEffective == false {
+                Text("跨进程透明度接口在当前系统未生效,Ledge 已自动使用几何移出方式收纳窗口。")
+            } else {
+                Text("依赖未公开的系统接口,系统大版本升级后可能失效。")
+            }
         }
     }
 
@@ -60,8 +65,9 @@ struct CapabilityRows: View {
             Label("可用", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
         } else {
-            Label("不可用", systemImage: "xmark.circle.fill")
-                .foregroundStyle(.red)
+            // 几何移出本身是 SPEC §3 的完整方案,不该用红色错误图标误导用户以为应用坏了
+            Label("几何隐藏模式", systemImage: "info.circle")
+                .foregroundStyle(.secondary)
         }
     }
 }
@@ -70,48 +76,92 @@ struct CapabilityRows: View {
 struct MetricsDisclosure: View {
     // MARK: - 诊断(SPEC §12 的指标出口)
 
-    /// 指标要看得到才算数,而"另开一个工具"等于看不到。这里是正式构建下指标的出口;
-    /// 原始日志目录在同一节的「日志」行。
-    ///
-    /// 默认折叠:它回答的是"AX 通道现在健不健康",日常用不上,出问题时才值一屏。
-    /// 手动刷新而不是定时:§12 明写不要常驻轮询,而这一页开着的时候通常没人在收纳窗口。
     @State private var metrics: [CallMetrics.Row] = []
     @State private var diagnosticsExpanded = false
+    @State private var lastRefreshedAt: Date?
+    @State private var copiedFeedback = false
+    @State private var copyFeedbackTask: Task<Void, Never>?
 
-    /// 不用 `DisclosureGroup`:它在这个居中的圆角容器里拿到键盘焦点时,焦点环只套住
-    /// 三角而不是整行,偏到容器左外侧、从「诊断」两个字上切过去(2026-10-12 macOS 27 实拍;
-    /// 08-16 那次换容器形态没能修掉)。自绘一行按钮,焦点环跟着整行走。
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm:ss"
+        return f
+    }()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(.easeOut(duration: 0.15)) { diagnosticsExpanded.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(diagnosticsExpanded ? 90 : 0))
-                    Text("调用统计")
-                    Spacer(minLength: 0)
-                }
-                // 焦点环画在内容外缘:留一点上下余量,环才不会压着字
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
+        SettingsDisclosureRow(title: "调用统计", isExpanded: $diagnosticsExpanded) {
+            diagnosticsTable
+        }
+        .onAppear { refreshMetrics() }
+        .onDisappear {
+            copyFeedbackTask?.cancel()
+            copyFeedbackTask = nil
+            copiedFeedback = false
+        }
+    }
+
+    private func refreshMetrics() {
+        metrics = CallMetrics.shared.snapshot()
+        lastRefreshedAt = Date()
+    }
+
+    private func copyDiagnosticsSummary() {
+        let summary = buildRedactedDiagnosticsSummary()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(summary, forType: .string)
+        copiedFeedback = true
+        copyFeedbackTask?.cancel()
+        copyFeedbackTask = Task { @MainActor in
+            do {
+                try await Task.sleep(for: .milliseconds(1500))
+            } catch {
+                return
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(diagnosticsExpanded ? Text("已展开") : Text("已折叠"))
-            if diagnosticsExpanded {
-                diagnosticsTable
+            copiedFeedback = false
+        }
+    }
+
+    /// 严格脱敏的诊断摘要(SPEC §12):不含任何窗口标题、bundleID 列表、路径或剪贴板内容。
+    private func buildRedactedDiagnosticsSummary() -> String {
+        let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        let os = ProcessInfo.processInfo.operatingSystemVersionString
+        let config = AppConfig.shared
+        let alphaState: String
+        if let effective = PrivateAPI.isAlphaEffective {
+            alphaState = effective ? "effective" : "geometry-only"
+        } else {
+            alphaState = "unprobed"
+        }
+        var lines: [String] = [
+            "Ledge Diagnostics Summary",
+            "Version: \(short) (\(build))",
+            "macOS: \(os)",
+            "Displays: \(NSScreen.screens.count)",
+            "Accessibility: \(AXIsProcessTrusted() ? "granted" : "missing")",
+            "ScreenRecording: \(MirrorPreviewPanel.isScreenCaptureAuthorized ? "granted" : "missing")",
+            "Hiding: \(alphaState)",
+            "ManagedAppsCount: \(config.allowedBundleIDs.count)",
+            "Feel: hoverDelay=\(config.hoverDelayMS)ms dwell=\(config.collapseDwellMS)ms tol=\(Int(config.hoverToleranceX))x\(Int(config.hoverToleranceY))pt",
+            "Animation: backend=\(config.windowAnimationBackend.rawValue) style=\(config.windowAnimationStyle.rawValue) duration=\(config.slideDurationMS)ms",
+            "ReduceMotion: \(MotionPolicy.reduceMotion)",
+            "",
+            "CallMetrics:",
+        ]
+        if metrics.isEmpty {
+            lines.append("  (none)")
+        } else {
+            for row in metrics {
+                let fail = row.failureRate.map { String(format: "%d (%.0f%%)", row.failures, $0 * 100) } ?? "—"
+                lines.append("  \(row.label): ops=\(row.operations) p50=\(CallMetrics.millis(row.p50)) p95=\(CallMetrics.millis(row.p95)) fail=\(fail)")
             }
         }
-        .onAppear { metrics = CallMetrics.shared.snapshot() }
+        return lines.joined(separator: "\n")
     }
 
     private var diagnosticsTable: some View {
         VStack(alignment: .leading, spacing: 6) {
-            // 表头单独写:列名是面向用户的文案,必须以字面量抵达 `Text` 才查得到表;
-            // 走 `metricRow` 那条会经 `String` 参数中转,命中 StringProtocol 重载(SPEC §14)。
-            // p50/p95 是术语,不翻译
+            // 表头单独写:列名是面向用户的文案,必须以字面量抵达 `Text` 才查得到表(SPEC §14)
             HStack(spacing: 0) {
                 Text("分类").frame(width: 150, alignment: .leading)
                 Text("调用").frame(width: 66, alignment: .trailing)
@@ -143,8 +193,35 @@ struct MetricsDisclosure: View {
                 }
             }
             .frame(maxHeight: 160)
-            Button("刷新") { metrics = CallMetrics.shared.snapshot() }
-                .padding(.top, 4)
+
+            HStack(spacing: 10) {
+                Button("刷新") { refreshMetrics() }
+                Button {
+                    copyDiagnosticsSummary()
+                } label: {
+                    // 隐藏占位保留按钮宽度,切到「已拷贝」时不引起同行元素位移
+                    ZStack {
+                        Text("拷贝诊断摘要").hidden()
+                        if copiedFeedback {
+                            Label("已拷贝", systemImage: "checkmark")
+                        } else {
+                            Text("拷贝诊断摘要")
+                        }
+                    }
+                }
+                .animation(MotionPolicy.reduceMotion ? nil : MotionPolicy.swiftUIEaseOut(duration: 0.12), value: copiedFeedback)
+                Spacer()
+                if let lastRefreshedAt {
+                    HStack(spacing: 4) {
+                        Text("上次刷新")
+                        Text(verbatim: Self.timeFormatter.string(from: lastRefreshedAt))
+                            .monospacedDigit()
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.top, 4)
         }
         .padding(.top, 8)
     }
@@ -154,7 +231,11 @@ struct MetricsDisclosure: View {
         category: String, operations: String, p50: String, p95: String, failures: String
     ) -> some View {
         HStack(spacing: 0) {
-            Text(verbatim: category).frame(width: 150, alignment: .leading)
+            Text(verbatim: category)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .help(Text(verbatim: category))
+                .frame(width: 150, alignment: .leading)
             Text(verbatim: operations).frame(width: 66, alignment: .trailing)
             Text(verbatim: p50).frame(width: 80, alignment: .trailing)
             Text(verbatim: p95).frame(width: 80, alignment: .trailing)

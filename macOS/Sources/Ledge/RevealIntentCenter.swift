@@ -52,22 +52,32 @@ final class RevealIntentCenter {
     /// 永远不会到达,`awaitIntent` 那条路也就永远不会被调用——这一种情形只能由点击本身直接触发。
     var onDockClickOnFrontmostApp: ((String) -> Void)?
 
+    /// 当前是否有受管窗口。无任何收纳/展开窗口时不可能发生唤回,直接跳过全局点击的 AX hit-test。
+    var hasManagedSessions: @MainActor () -> Bool
+
     private var sample: Sample?
     private var generation: UInt64 = 0
     /// 最近一次键盘按下的时刻:鼠标样本必须晚于它,否则可能是键盘引发的激活(SPEC §6)
     private var lastKeyDownAt = Date.distantPast
     private var mouseMonitor: Any?
     private var keyMonitor: Any?
+    /// 按 bundleID 缓存系统进程 PID；Dock/NotificationCenter 是 LSUIElement 进程，
+    /// 不会发 NSWorkspace launch/terminate 通知，每次复用前通过 PID 校验实时存活。
+    private var cachedSystemPIDs: [String: pid_t] = [:]
+
+    init(hasManagedSessions: @escaping @MainActor () -> Bool = { true }) {
+        self.hasManagedSessions = hasManagedSessions
+    }
 
     func start() {
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { _ in
-            Task { @MainActor in RevealIntentCenterHolder.shared?.noteMouseDown() }
+            MainActor.assumeIsolated { RevealIntentCenterHolder.shared?.noteMouseDown() }
         }
         // cmd-tab 的时刻由键盘事件起算;同时维护 lastKeyDownAt 供鼠标样本排除误判
         keyMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown]) { event in
             let isTab = event.keyCode == 48
             let hasCommand = event.modifierFlags.contains(.command)
-            Task { @MainActor in
+            MainActor.assumeIsolated {
                 RevealIntentCenterHolder.shared?.noteKeyDown(isCommandTab: isTab && hasCommand)
             }
         }
@@ -79,13 +89,31 @@ final class RevealIntentCenter {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         mouseMonitor = nil
         keyMonitor = nil
+        cachedSystemPIDs.removeAll()
         sample = nil
         RevealIntentCenterHolder.shared = nil
     }
 
     // MARK: - 采样(主线程,零 AX)
 
+    private func resolvedPID(for bundleID: String) -> pid_t? {
+        if let cached = cachedSystemPIDs[bundleID],
+           let app = NSRunningApplication(processIdentifier: cached),
+           !app.isTerminated,
+           app.bundleIdentifier == bundleID {
+            return cached
+        }
+        cachedSystemPIDs.removeValue(forKey: bundleID)
+        guard let fresh = Self.runningPID(of: bundleID) else { return nil }
+        cachedSystemPIDs[bundleID] = fresh
+        return fresh
+    }
+
     private func noteMouseDown() {
+        guard hasManagedSessions() else {
+            if sample != nil { sample = nil }
+            return
+        }
         generation += 1
         let gen = generation
         let location = ScreenGeometry.mouseLocationAX()
@@ -95,11 +123,20 @@ final class RevealIntentCenter {
         // 前台归属必须取**按下这一刻**的:它早于本次点击可能引发的任何激活,
         // 于是"点的是已在前台的 App"与"点击导致了激活"由构造互斥,两条路不会重复触发。
         let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let dockPID = resolvedPID(for: "com.apple.dock")
+        let notificationTargets: [(bundleID: String, pid: pid_t)] = Self.notificationBundleIDs.compactMap { id in
+            resolvedPID(for: id).map { (id, $0) }
+        }
         sample = Sample(generation: gen, at: Date(), location: location, trigger: nil)
         // 精确命中放后台:主线程做 AX hit-test 会把点击回调卡住(PLAN §2 的教训清单)
         Task { @MainActor [weak self] in
             let began = Date()
-            let hit = await Self.hitTest(at: location, screen: screen)
+            let hit = await Self.hitTest(
+                at: location,
+                screen: screen,
+                dockPID: dockPID,
+                notificationTargets: notificationTargets
+            )
             let elapsed = Int(Date().timeIntervalSince(began) * 1000)
             guard let self, self.sample?.generation == gen else { return }   // 已有更新样本 → 丢弃补正
             self.sample?.hitElapsedMS = elapsed
@@ -201,9 +238,14 @@ final class RevealIntentCenter {
         var notificationMiss: String?
     }
 
-    private static func hitTest(at point: CGPoint, screen: CGRect?) async -> Hit {
+    private static func hitTest(
+        at point: CGPoint,
+        screen: CGRect?,
+        dockPID: pid_t?,
+        notificationTargets: [(bundleID: String, pid: pid_t)]
+    ) async -> Hit {
         var hit = Hit()
-        if let dockPID = runningPID(of: "com.apple.dock") {
+        if let dockPID {
             let dock = await dockHit(at: point, pid: dockPID)
             hit.dockRole = dock.role
             hit.dockBundleID = dock.bundleID
@@ -212,8 +254,7 @@ final class RevealIntentCenter {
                 return hit
             }
         }
-        for bundleID in notificationBundleIDs {
-            guard let pid = runningPID(of: bundleID) else { continue }
+        for (bundleID, pid) in notificationTargets {
             // 通知横幅的元素角色跨版本不稳定,不拿角色当判据;位置与元素几何才是(`NotificationHitPolicy`)
             guard let element = await elementHit(at: point, pid: pid) else { continue }
             guard NotificationHitPolicy.isNotificationHit(

@@ -222,4 +222,74 @@ final class RescueStoreTests: XCTestCase {
             .filter { $0.lastPathComponent.hasPrefix("rescue.v1.corrupt-") }
         XCTAssertEqual(backups.count, 1)
     }
+
+    func testUnreadableFileReturnsIOErrorWithoutQuarantineAndFailsClosed() throws {
+        try XCTSkipIf(geteuid() == 0, "root 忽略 000 文件权限，无法模拟不可读 I/O 错误")
+
+        let original = makeRecord(windowID: 77, pid: 200)
+        assertSuccess(store.upsert(original))
+
+        let fileURL = tempDir.appendingPathComponent("rescue.v1.json")
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: 0o000)],
+            ofItemAtPath: fileURL.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: NSNumber(value: 0o600)],
+                ofItemAtPath: fileURL.path
+            )
+        }
+
+        guard case .ioError = store.loadResult() else {
+            return XCTFail("不可读文件必须返回 .ioError，不能当作损坏隔离")
+        }
+        guard case .failure(.readFailed) = store.upsert(makeRecord(windowID: 88, pid: 200)) else {
+            return XCTFail("不可读文件写入必须 fail-closed 返回 .readFailed")
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fileURL.path))
+        let backups = try FileManager.default.contentsOfDirectory(at: tempDir, includingPropertiesForKeys: nil)
+            .filter { $0.lastPathComponent.hasPrefix("rescue.v1.corrupt-") }
+        XCTAssertEqual(backups.count, 0, "瞬态 I/O 错误不得隔离原始存档")
+
+        try FileManager.default.setAttributes(
+            [.posixPermissions: NSNumber(value: 0o600)],
+            ofItemAtPath: fileURL.path
+        )
+        XCTAssertEqual(store.load(), [original])
+    }
+
+    func testHasMatchingRecordValidatesDiskStateFieldsAndMaxAge() throws {
+        let now = Date().timeIntervalSince1970
+        let record = RescueRecord(
+            bundleID: "com.example.app",
+            windowID: 55,
+            pid: 300,
+            visibleFrame: CGRect(x: 10, y: 20, width: 400, height: 500),
+            safeRestoreOrigin: CGPoint(x: 40, y: 60),
+            displayFrame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            updatedAt: now
+        )
+        XCTAssertFalse(store.hasMatchingRecord(record, maxAge: 86400, now: now))
+
+        assertSuccess(store.upsert(record))
+        XCTAssertTrue(store.hasMatchingRecord(record, maxAge: 86400, now: now + 60))
+        XCTAssertFalse(store.hasMatchingRecord(record, maxAge: 86400, now: now + 86400))
+
+        let shifted = RescueRecord(
+            bundleID: record.bundleID,
+            windowID: record.windowID,
+            pid: record.pid,
+            visibleFrame: record.visibleFrame,
+            safeRestoreOrigin: CGPoint(x: 99, y: 60),
+            displayFrame: record.displayFrame,
+            updatedAt: now
+        )
+        XCTAssertFalse(store.hasMatchingRecord(shifted, maxAge: 86400, now: now + 1))
+
+        // 磁盘文件被删除或损坏时即使曾命中缓存也必须返回 false
+        let fileURL = tempDir.appendingPathComponent("rescue.v1.json")
+        try FileManager.default.removeItem(at: fileURL)
+        XCTAssertFalse(store.hasMatchingRecord(record, maxAge: 86400, now: now + 2))
+    }
 }

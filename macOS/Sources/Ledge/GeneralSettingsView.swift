@@ -1,17 +1,11 @@
 import ApplicationServices
 import SwiftUI
 
-// 设置 → 系统:关于、权限、快捷键、启动、语言、更新、诊断(2026-10-12 三区重构:
+// 设置 → 系统:权限、快捷键、通用、更新、诊断、关于(2026-10-12 三区重构:
 // 原「通用」「关于」两页与交互页的快捷键节合并到这里)。文案纪律见 SettingsView.swift 头注(SPEC §14)。
-//
-// 节的顺序按"来这一页最常找什么"排:先是一眼看到版本与能力自检的关于头,
-// 紧接着是权限——用户想不起自己授过什么时,来的就是这一页(2026-08-15 用户报告)。
 
 struct SystemSettingsView: View {
     @ObservedObject var config: AppConfig
-    /// 本次启动时生效的语言。与当前选择不一致才提示重启——
-    /// 用户改回原值时提示就该消失,否则它会一直挂在那儿变成噪音。
-    @State private var launchedWith = AppConfig.shared.language
     /// 授权按钮的宿主视图:引导卡片要知道"从哪飞出"
     @State private var axButtonHost: NSView?
     @State private var accessibilityGranted = AXIsProcessTrusted()
@@ -47,7 +41,7 @@ struct SystemSettingsView: View {
                     // 语言名用各自的语言书写,不进本地化
                     ForEach(AppLanguage.allCases) { Text(verbatim: $0.title).tag($0) }
                 }
-                if config.language != launchedWith {
+                if config.language != config.launchLanguage {
                     LabeledContent {
                         Button("立即重启") { LaunchAtLogin.relaunch() }
                     } label: {
@@ -82,7 +76,7 @@ struct SystemSettingsView: View {
                     ForEach(CrashReportConsent.allCases) { Text(verbatim: $0.title).tag($0) }
                 } label: {
                     Text("崩溃报告")
-                    Text("只上传 macOS 的诊断文件和 Ledge 自己的日志,不读取窗口标题或剪贴板。")
+                    Text("只上传结构化崩溃摘要(版本、系统版本、指纹与次数),不上传原始 .ips 文件、日志、窗口标题或剪贴板。")
                 }
                 // 同意变更的管线反应在 AppConfig.didSet(结构性单一漏斗)——
                 // 这里不再挂 onChange:它只在本页存在时活着,弹窗里的程序化赋值走不到
@@ -110,6 +104,7 @@ struct SystemSettingsView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .ledgeSettingsDidShow)) { _ in
             refreshAccessibilityStatus()
+            refreshLaunchAtLoginStatus()
         }
         .onReceive(NotificationCenter.default.publisher(for: AXExecutor.permissionLost)) { _ in
             refreshAccessibilityStatus()
@@ -126,15 +121,13 @@ struct SystemSettingsView: View {
                     Label("已授权", systemImage: "checkmark.circle.fill")
                         .foregroundStyle(.green)
                 } else {
-                    // 走 Codex 式引导(卡片飞到系统设置旁,拖图标授权)而不是裸 deeplink:
-                    // 这个按钮只在系统弹窗被拒之后出现,而被拒之后"去设置里翻"正是最迷路的一段
-                    // 与「屏幕录制」那行共用同一个未授权标记:两行长得不一样的话,
-                    // 用户会以为两处走的是不同机制(同一条理由让那两颗授权按钮早就统一过)
-                    PermissionMissingMark()
-                    Button("前往系统设置授权") {
-                        PermissionGuide.begin(.accessibility, from: PermissionGuide.screenRect(of: axButtonHost))
+                    HStack(spacing: 6) {
+                        PermissionMissingMark()
+                        Button("前往系统设置授权") {
+                            PermissionGuide.begin(.accessibility, from: PermissionGuide.screenRect(of: axButtonHost))
+                        }
+                        .background(SourceViewReader(view: $axButtonHost))
                     }
-                    .background(SourceViewReader(view: $axButtonHost))
                 }
             } label: {
                 Text("辅助功能")
@@ -142,10 +135,6 @@ struct SystemSettingsView: View {
                     Text("收纳和展开其他应用的窗口都需要这项权限。")
                 }
             }
-            // 屏幕录制也列在这里。它的**申请**时机仍留在「边缘 → 镜像固定」——
-            // 打开那个开关就是"我要这个功能"的表达,此刻申请最自然。但那只解释了申请时机,
-            // 不能解释为什么它不在权限总表里:用户想不起自己授过什么时来这一页,
-            // 只看到一半等于这张表是错的(2026-08-15 用户报告)。
             ScreenCapturePermissionRow(
                 label: Text("屏幕录制"),
                 help: Text("镜像固定和实时代理动画要用;画面只用于显示,不写入磁盘。")
@@ -172,6 +161,11 @@ struct HotkeySettingsSection: View {
     @ObservedObject var config: AppConfig
     @ObservedObject private var hotkeyStatus = GlobalHotkeys.Status.shared
 
+    private var isDefaultHotkeys: Bool {
+        config.revealHotkeyEnabled && config.revealHotkey == .optionCommandS
+            && config.stowHotkeyEnabled && config.stowHotkey == .optionCommandBackslash
+    }
+
     var body: some View {
         Section {
             hotkeyRow(
@@ -187,6 +181,12 @@ struct HotkeySettingsSection: View {
             ) {
                 Text("收纳当前窗口")
                 Text("不用先把应用加进列表;再按一次放回原处。")
+            }
+            if !isDefaultHotkeys {
+                HStack {
+                    Spacer()
+                    Button("恢复默认快捷键") { config.resetHotkeyDefaults() }
+                }
             }
         } header: {
             Text("快捷键")
@@ -214,13 +214,13 @@ struct HotkeySettingsSection: View {
             }
         } label: {
             label()
-            // 只在出问题时说话
+            // 只在真正出问题时说话;组内重复由页脚统一提示,不在单行误报"被别的应用占用"
             switch state {
-            case .conflict:
+            case .occupiedByOtherApp:
                 Text("这个组合被别的应用占用了,换一个试试。").foregroundStyle(.orange)
             case .failed:
                 Text("没能注册这个快捷键,换一个组合,或先关闭再重新选择。").foregroundStyle(.orange)
-            case .registered, .disabled, .notRunning:
+            case .duplicateBinding, .registered, .disabled, .notRunning:
                 EmptyView()
             }
         }

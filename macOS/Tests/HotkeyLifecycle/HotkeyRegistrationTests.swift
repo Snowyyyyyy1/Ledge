@@ -57,8 +57,8 @@ final class HotkeyRegistrationTests: XCTestCase {
         hotkeys.reload(reveal: .optionCommandS, stow: .optionCommandBackslash)
         XCTAssertEqual(effects.registered, [.reveal, .stow])
         hotkeys.reload(reveal: .optionCommandS, stow: .optionCommandS)
-        XCTAssertEqual(status.registrations[.reveal]?.state, .conflict)
-        XCTAssertEqual(status.registrations[.stow]?.state, .conflict)
+        XCTAssertEqual(status.registrations[.reveal]?.state, .duplicateBinding)
+        XCTAssertEqual(status.registrations[.stow]?.state, .duplicateBinding)
         XCTAssertEqual(effects.installs, 1)
         XCTAssertEqual(effects.unregistered, 2)
         XCTAssertEqual(effects.removed, 1)
@@ -77,6 +77,17 @@ final class HotkeyRegistrationTests: XCTestCase {
         hotkeys.stop()
         XCTAssertEqual(effects.unregistered, 1)
         XCTAssertEqual(effects.removed, 1)
+    }
+
+    func testOccupiedByOtherAppPublishesDedicatedState() async {
+        let effects = RegistrationEffects()
+        effects.registrationCode = OSStatus(eventHotKeyExistsErr)
+        let status = GlobalHotkeys.Status()
+        let hotkeys = GlobalHotkeys(status: status, effects: effects.effects)
+        hotkeys.reload(reveal: .optionCommandS, stow: nil)
+        XCTAssertEqual(status.registrations[.reveal]?.state, .occupiedByOtherApp)
+        XCTAssertEqual(effects.unregistered, 1)
+        hotkeys.stop()
     }
 
     func testOneRegistrationFailureDoesNotHideTheOtherSuccess() async {

@@ -79,10 +79,15 @@ extension WindowSession {
             return false
         }
 
-        let duration = WindowGeometryDriver.animationDuration(
-            forDistance: hypot(Double(to.x - from.x), Double(to.y - from.y))
-        )
+        let direction: WindowAnimationDirection = revealing ? .expand : .collapse
         let style = AppConfig.shared.windowAnimationStyle
+        let duration = MotionPolicy.effectiveDuration(
+            WindowGeometryDriver.animationDuration(
+                forDistance: hypot(Double(to.x - from.x), Double(to.y - from.y))
+            ),
+            direction: direction,
+            style: style
+        )
         let visualResult: WindowProxyAnimationResult
         let landed: Bool
         var realSurfaceHandoff: RelatedSurfaceHandoff?
@@ -112,6 +117,7 @@ extension WindowSession {
                 await proxyAnimation.animate(
                     lease,
                     style: style,
+                    direction: direction,
                     duration: duration,
                     screen: display,
                     screenAXFrame: screenAXFrame,
@@ -168,6 +174,7 @@ extension WindowSession {
             visualResult = await proxyAnimation.animate(
                 lease,
                 style: style,
+                direction: direction,
                 duration: duration,
                 screen: display,
                 screenAXFrame: screenAXFrame,

@@ -1,5 +1,10 @@
 import XCTest
 
+extension WindowSession {
+    func hideMirrorIfLoaded() { mirror.hide() }
+    func cancelProxyAnimationIfLoaded() { proxyAnimation.cancelAll() }
+}
+
 @MainActor final class SleepWakeTests: XCTestCase {
     func fixture() -> (SessionCoordinator, WindowSession) {
         NSRunningApplication.hidden = false
@@ -515,6 +520,37 @@ import XCTest
         XCTAssertEqual(s.records, 0)
         XCTAssertEqual(s.lastRescueTouch, 0)
         XCTAssertEqual(s.nextRescueTouchAttempt, 0)
+    }
+
+    /// 两个睡眠会话中，若 A 因旧句柄失效转入 isAwaitingAXRecovery，
+    /// B 仍处于 .unavailable 等待就绪，唤醒重试通道必须继续重试直到 B 恢复，
+    /// 只有当所有剩余睡眠会话都在等 AX 恢复时才提前退出。
+    func testWakeRetriesContinueForUnavailableSessionWhenSiblingAwaitsAXRecovery() async {
+        let (c, a) = fixture()
+        a.readiness = .invalidHandle
+        let b = WindowSession()
+        b.windowID = 43
+        b.windowBox = AXElementBox(id: 43)
+        b.readiness = .unavailable
+        b.onWindowGone = { [weak c] session in c?.removeSession(session) }
+        c.sessions[b.id] = b
+        c.windowIndex[43] = b.id
+
+        let firstWakeRead = Pause()
+        b.readPause = firstWakeRead
+        c.systemWillSleep()
+        c.systemDidWake()
+        await firstWakeRead.waitUntilEntered()
+        b.readPause = nil
+        firstWakeRead.resume()
+        // 第一拍唤醒扫描里 A 进入 isAwaitingAXRecovery，B 返回 .unavailable；
+        // 随后 B 就绪，第二拍唤醒退避必须继续运行并恢复 B，然后因仅剩 A 在等 AX 恢复而退出。
+        b.readiness = .ready
+        await c.wakeAuditTask?.value
+        XCTAssertTrue(a.isAwaitingAXRecovery)
+        XCTAssertTrue(a.isSuspendedForSleep)
+        XCTAssertFalse(b.isSuspendedForSleep)
+        XCTAssertFalse(b.isAwaitingAXRecovery)
     }
 
 }
