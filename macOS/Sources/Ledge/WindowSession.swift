@@ -1461,7 +1461,7 @@ final class WindowSession: EdgeIndicatorDelegate {
         guard let edge = placement.edge,
               let frame = indicatorFramesAX(edge: edge)?.edgeTrigger,
               !frame.isEmpty else { return nil }
-        return EdgeTerritoryRail(edge: edge, expanded: isExpanded, frame: frame)
+        return EdgeTerritoryRail(edge: edge, expanded: isExpanded, frame: frame, windowID: windowID)
     }
 
     private func indicatorEdgeTriggerRectAX() -> CGRect? {

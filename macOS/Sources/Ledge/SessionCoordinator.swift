@@ -62,6 +62,7 @@ final class SessionCoordinator {
         territory.setNeedsPublish()
         let neighbor = EaveTerritoryReader.shared
         neighbor.onChange = { [weak self] in self?.refreshEdgeGroups() }
+        neighbor.onPanelOpened = { [weak self] panel in self?.collapseExpanded(beside: panel) }
         neighbor.start()
         rescueReplayer.replay()
         // 拖拽吸附:释放为权威触发(SPEC §4)。窗口拖拽期间 mouseUp 可能被 WindowServer

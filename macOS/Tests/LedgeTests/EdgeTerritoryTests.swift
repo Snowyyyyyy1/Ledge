@@ -17,10 +17,10 @@ final class EdgeTerritoryTests: XCTestCase {
     }
 
     private let stowed = EdgeTerritoryRail(
-        edge: .right, expanded: false, frame: CGRect(x: 1917, y: 300, width: 3, height: 400)
+        edge: .right, expanded: false, frame: CGRect(x: 1917, y: 300, width: 3, height: 400), windowID: 812
     )
     private let expanded = EdgeTerritoryRail(
-        edge: .left, expanded: true, frame: CGRect(x: 0, y: 100, width: 3, height: 500)
+        edge: .left, expanded: true, frame: CGRect(x: 0, y: 100, width: 3, height: 500), windowID: nil
     )
 
     func testPayloadUsesTheContractFields() {
@@ -36,6 +36,13 @@ final class EdgeTerritoryTests: XCTestCase {
         XCTAssertEqual(rail?["y"] as? Double, 300)
         XCTAssertEqual(rail?["width"] as? Double, 3)
         XCTAssertEqual(rail?["height"] as? Double, 400)
+        XCTAssertEqual(rail?["id"] as? Int, 812)
+    }
+
+    func testRailWithoutAWindowIDOmitsTheID() {
+        // Eave 拿 id 认"刚展开的窗口";认不出窗口时宁可不写,也不能写一个会撞上别的窗口的值
+        let rails = EdgeTerritory.payload(rails: [expanded], pid: 1, railWidth: 3)["rails"] as? [[String: Any]]
+        XCTAssertNil(rails?.first?["id"])
     }
 
     func testExpandedRailsAreStillPublished() {
@@ -106,6 +113,33 @@ final class EdgeTerritoryTests: XCTestCase {
         XCTAssertEqual(parsed?.claims, [EdgeClaim(edge: .right, frame: CGRect(x: 1917, y: 300, width: 3, height: 200))])
         XCTAssertNil(EaveTerritory.parse(["spans": []]))
         XCTAssertNil(EaveTerritory.parse(nil))
+    }
+
+    func testEaveParseReadsOpenPanelsAndToleratesTheirAbsence() {
+        // 旧版 Eave 没有 open 键:等于没有面板开着,段照常读
+        XCTAssertEqual(EaveTerritory.parse(["pid": 1, "spans": [eaveSpan("left", x: 0, y: 0, height: 80)]])?.panels, [])
+
+        var panel = eaveSpan("right", x: 1500, y: 200, height: 600)
+        panel["width"] = 400.0
+        panel["id"] = "A"
+        let parsed = EaveTerritory.parse([
+            "pid": 1,
+            "spans": [],
+            "open": [panel, eaveSpan("right", x: 1500, y: 200, height: 600)],  // 第二个缺 id,跳过
+        ])
+        XCTAssertEqual(parsed?.panels, [
+            NeighborPanel(id: "A", edge: .right, frame: CGRect(x: 1500, y: 200, width: 400, height: 600)),
+        ])
+    }
+
+    func testOnlyPanelsWithANewIDCountAsNewlyOpened() {
+        let open = NeighborPanel(id: "A", edge: .right, frame: CGRect(x: 1500, y: 200, width: 400, height: 600))
+        let dragged = NeighborPanel(id: "A", edge: .right, frame: CGRect(x: 1500, y: 260, width: 360, height: 600))
+        let other = NeighborPanel(id: "B", edge: .left, frame: CGRect(x: 0, y: 0, width: 400, height: 600))
+        XCTAssertEqual(EaveTerritoryReader.newlyOpened([open], since: []), [open])
+        // 开着的面板被拖动或换宽:不是新开,不能再收一次 Ledge 刚展开的窗口
+        XCTAssertEqual(EaveTerritoryReader.newlyOpened([dragged], since: [open]), [])
+        XCTAssertEqual(EaveTerritoryReader.newlyOpened([dragged, other], since: [open]), [other])
     }
 
     func testEaveRangesBelongToTheirOwnScreenAndEdge() {

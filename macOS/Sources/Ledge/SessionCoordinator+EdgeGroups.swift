@@ -74,4 +74,21 @@ extension SessionCoordinator {
             await other.collapse()
         }
     }
+
+    /// Eave 在一条边上新开了面板:同屏同边上展开着的窗口收起来,和上面"同边只留一个展开"
+    /// 是同一条规则,只是另一个展开来自邻居(SPEC §10 一边展开、另一边收起)。
+    /// 固定的不收:`collapse()` 的 `.automatic` 本来就过不了固定闸,这里先滤掉免得空跑一趟。
+    func collapseExpanded(beside panel: NeighborPanel) {  // ← 跨文件扩展所需
+        guard started, !isShuttingDown, !isSystemSleeping else { return }
+        let center = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let targets = sessions.values.filter {
+            $0.isExpanded && !$0.isPinned && $0.placement.edge == panel.edge
+                && ($0.lockedScreenFrame?.contains(center) ?? false)
+        }
+        guard !targets.isEmpty else { return }
+        AppLog.info("🧱 [Territory] Eave 在\(panel.edge.rawValue)边开了面板,收起 \(targets.map(\.tag).joined(separator: ","))")
+        Task { @MainActor in
+            for session in targets { await session.collapse() }
+        }
+    }
 }
