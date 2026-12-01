@@ -123,7 +123,7 @@ def dedupe_by_version(root: ET.Element) -> list[str]:
     return dropped
 
 
-def rewrite(appcast: Path, repo: str, prefix: str) -> None:
+def rewrite(appcast: Path, repo: str, prefix: str, expect_top_version: str | None = None) -> None:
     ET.register_namespace("sparkle", SPARKLE_NS)
     tree = ET.parse(appcast)
     root = tree.getroot()
@@ -136,6 +136,7 @@ def rewrite(appcast: Path, repo: str, prefix: str) -> None:
     if not items:
         raise AppcastError("生成的 appcast 里一个 item 都没有")
 
+    parsed_items: list[tuple[str, bool, int]] = []
     for item in items:
         enclosure = item.find("enclosure")
         if enclosure is None:
@@ -156,7 +157,9 @@ def rewrite(appcast: Path, repo: str, prefix: str) -> None:
         if short is None or (short.text or "").strip() != core:
             found = None if short is None else (short.text or "").strip()
             raise AppcastError(f"{filename} 的文件名版本核心段是 {core},包里却是 {found}")
-        set_channel(item, is_prerelease(version))
+        prerelease = is_prerelease(version)
+        set_channel(item, prerelease)
+        parsed_items.append((version, prerelease, build_number(item)))
         enclosure.set(
             "url",
             f"https://github.com/{repo}/releases/download/"
@@ -167,6 +170,24 @@ def rewrite(appcast: Path, repo: str, prefix: str) -> None:
         # 与其发出去让客户端静默失败,不如在这里停下
         if not enclosure.get(f"{{{SPARKLE_NS}}}edSignature"):
             raise AppcastError(f"{filename} 的 enclosure 没有 EdDSA 签名")
+
+    # 新发布的版本必须比同通道既有条目的 sparkle:version 严格更高;
+    # 否则 Sparkle 客户端会把旧版当最新,静默吞掉整次发版。
+    if expect_top_version:
+        target = [entry for entry in parsed_items if entry[0] == expect_top_version]
+        if len(target) != 1:
+            raise AppcastError(f"appcast 里找不到唯一的本次版本条目 {expect_top_version}")
+        _, target_pre, target_build = target[0]
+        rivals = [
+            (ver, bld)
+            for ver, pre, bld in parsed_items
+            if ver != expect_top_version and pre == target_pre and bld >= target_build
+        ]
+        if rivals:
+            detail = ", ".join(f"{ver} (build {bld})" for ver, bld in rivals)
+            raise AppcastError(
+                f"本次版本 {expect_top_version} (build {target_build}) 没有严格高于同通道既有条目:{detail}"
+            )
 
     # delta 需要把 .delta 文件也传上去并改写 URL,本项目没做;留着等于发出坏链接
     for element in root.iter():
@@ -181,9 +202,10 @@ def main() -> int:
     parser.add_argument("--appcast", required=True)
     parser.add_argument("--repo", required=True, help="发布仓,如 Snowyyyyyy1/Ledge-releases")
     parser.add_argument("--prefix", default="Ledge", help="资产名前缀")
+    parser.add_argument("--expect-top-version", help="校验该版本在同通道中拥有严格最高的 sparkle:version")
     args = parser.parse_args()
     try:
-        rewrite(Path(args.appcast), args.repo, args.prefix)
+        rewrite(Path(args.appcast), args.repo, args.prefix, args.expect_top_version)
     except AppcastError as error:
         print(f"错误: {error}", file=sys.stderr)
         return 1

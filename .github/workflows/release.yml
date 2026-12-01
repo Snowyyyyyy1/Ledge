@@ -137,17 +137,52 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             test
 
+      # Ledge 迁到公开仓后 GITHUB_RUN_NUMBER 从 1 重新计数,而线上 v0.1.32 已用到 49。
+      # Sparkle 只认 CFBundleVersion(sparkle:version),不认 ShortVersionString:build 号
+      # 倒退会让已有用户完全收不到更新(2026-12-01 核验线上 appcast 抓到)。
+      # 取 max(100 + GITHUB_RUN_NUMBER, 线上 appcast 最高 sparkle:version + 1),
+      # 既跨过迁仓前的峰值,也保证将来再迁仓或重跑都严格递增。
+      - name: Resolve build number
+        id: build_number
+        run: |
+          set -euo pipefail
+          BASE=$((100 + GITHUB_RUN_NUMBER))
+          SEED="$RUNNER_TEMP/seed-build-appcast.xml"
+          MAX_LIVE=0
+          if curl -fsSL "https://snowyyyyyy1.github.io/Ledge-releases/appcast.xml" -o "$SEED"; then
+            MAX_LIVE="$(python3 - "$SEED" <<'PY'
+          import sys
+          from xml.etree import ElementTree as ET
+          SPARKLE_NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+          try:
+              root = ET.parse(sys.argv[1]).getroot()
+          except Exception:
+              print(0)
+              raise SystemExit(0)
+          vals = [
+              int(node.text.strip())
+              for node in root.iter(f"{{{SPARKLE_NS}}}version")
+              if node.text and node.text.strip().isdigit()
+          ]
+          print(max(vals, default=0))
+          PY
+            )"
+          fi
+          NEXT=$((MAX_LIVE + 1))
+          BUILD=$((BASE > NEXT ? BASE : NEXT))
+          echo "▸ build number: $BUILD (base=$BASE, live_max=$MAX_LIVE)"
+          echo "value=$BUILD" >> "$GITHUB_OUTPUT"
+
       # CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO:Xcode 默认会往签名里塞 get-task-allow,
       # 那是"允许调试器附加"。对一个持有辅助功能权限的 App,发布版带着它等于把
       # 内存读取权白送给任何本地进程。实测不关掉的话 Release 包里就有(2026-08-09)。
       #
       # 显式打开加固运行时，确保发布包的签名选项一致。
       # CURRENT_PROJECT_VERSION → CFBundleVersion,也就是 appcast 里的 sparkle:version。
-      # Sparkle 比的是它,不是 ShortVersionString。run_number 单调递增,满足"新版必须更大";
-      # 用 project.yml 里那个常量 1 的话,更新永远不会被发现。
       - name: Build Release
         env:
           SPARKLE_PUBLIC_ED_KEY: ${{ secrets.SPARKLE_PUBLIC_ED_KEY }}
+          BUILD_NUMBER: ${{ steps.build_number.outputs.value }}
         run: |
           xcodebuild -project Ledge.xcodeproj -scheme Ledge -configuration Release \
             -derivedDataPath build-release \
@@ -155,7 +190,7 @@ jobs:
             PROVISIONING_PROFILE_SPECIFIER="" \
             CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
             OTHER_CODE_SIGN_FLAGS="--options runtime" \
-            CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER}" \
+            CURRENT_PROJECT_VERSION="${BUILD_NUMBER}" \
             SPARKLE_PUBLIC_ED_KEY="${SPARKLE_PUBLIC_ED_KEY}" \
             build
 
@@ -367,7 +402,7 @@ jobs:
             --download-url-prefix "https://github.com/${MIRROR_REPO}/releases/download/__placeholder__/" \
             "$WORK"
 
-          python3 scripts/appcast.py --appcast "$WORK/appcast.xml" --repo "$MIRROR_REPO"
+          python3 scripts/appcast.py --appcast "$WORK/appcast.xml" --repo "$MIRROR_REPO" --expect-top-version "$VERSION"
           cp "$WORK/appcast.xml" appcast.xml
           cat appcast.xml
 
