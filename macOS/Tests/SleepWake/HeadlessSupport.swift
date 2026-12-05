@@ -42,6 +42,12 @@ struct AXElementBox: Equatable, Sendable {
     static var census = Presence.present
     static var frame: CGRect? = CGRect(x: -499, y: 100, width: 500, height: 400)
     static func presence(windowID: CGWindowID, pid: pid_t) -> Presence { census }
+    /// 生产版在后台抓一次全系统窗口表(约 4ms);这里只数抓了几次
+    static var sweepSnapshotCaptures = 0
+    static func withSweepSnapshot(_ body: @MainActor () async -> Void) async {
+        sweepSnapshotCaptures += 1
+        await body()
+    }
     static func bounds(of windowID: CGWindowID) -> CGRect? { frame }
     /// 隐藏窗口:屏上查询答 nil,全表查询仍有几何(生产代码 `boundsIncludingHidden` 的实测行为)
     static var hiddenFrame: CGRect? = CGRect(x: 10, y: 100, width: 500, height: 400)

@@ -45,6 +45,20 @@ extension WindowSession {
         XCTAssertTrue(s.releaseRequests.isEmpty)
     }
 
+    func testAuditCapturesTheWindowListOnlyWhenSomeWindowIsDue() async {
+        let (c,s) = fixture()
+        c.started = true
+        WindowSurfaces.sweepSnapshotCaptures = 0
+        // 平常 5 拍里的 4 拍:没有窗口在兼容轮询,这一拍什么都不审,不该先付一次全表枚举
+        await c.runAudit(fullSweep: false)
+        XCTAssertEqual(WindowSurfaces.sweepSnapshotCaptures, 0)
+        // 有窗口要审(这里是等 AX 句柄恢复的,审计跳过它的几何,走不到交还):照常抓一次
+        s.isAwaitingAXRecovery = true
+        s.axRediscoveryAuditSkips = 100
+        await c.runAudit(fullSweep: false)
+        XCTAssertEqual(WindowSurfaces.sweepSnapshotCaptures, 1)
+    }
+
     func testUnavailableBeyondRetryBudgetNeverSurrenders() async {
         let (c,s) = fixture()
         s.readiness = .unavailable

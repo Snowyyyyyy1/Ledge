@@ -44,6 +44,10 @@ import CoreGraphics
     static let shared = AXExecutor()
     func evaluateTrust(source: String) {}
 }
+/// 生产版在后台抓一次全表快照;这里测的是 PID 批次调度,直接透传
+@MainActor enum WindowSurfaces {
+    static func withSweepSnapshot(_ body: @MainActor () async -> Void) async { await body() }
+}
 @MainActor final class SessionCoordinator {
     var started = true, isSystemSleeping = false, isShuttingDown = false
     var lifecycleEpoch: UInt64 = 0

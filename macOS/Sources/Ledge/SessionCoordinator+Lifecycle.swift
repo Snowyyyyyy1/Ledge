@@ -270,9 +270,7 @@ extension SessionCoordinator {
                 }
                 tick += 1
                 let isFullSweep = tick % Self.fullSweepEveryTicks == 0
-                await WindowSurfaces.withSweepSnapshot {
-                    await self.runAudit(fullSweep: isFullSweep)
-                }
+                await self.runAudit(fullSweep: isFullSweep)
             }
         }
     }
@@ -311,22 +309,26 @@ extension SessionCoordinator {
             byPID[session.pid, default: []].append(session)
         }
         var pending = pidOrder.map { byPID[$0]! }.makeIterator()
-        await withTaskGroup(of: Void.self) { group in
-            for _ in 0..<min(4, pidOrder.count) {
-                guard let batch = pending.next() else { break }
-                group.addTask {
-                    await self.auditSessions(batch, epoch: epoch, wallClock: wallClock)
+        // 全表快照在这里才抓:平常 5 拍里有 4 拍没有窗口要审,先抓再判等于每 2s 白付一次
+        // 约 4ms 的 WindowServer 全表枚举。快照只给 `presence` 当正向证据(见 WindowSurfaces)。
+        await WindowSurfaces.withSweepSnapshot {
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0..<min(4, pidOrder.count) {
+                    guard let batch = pending.next() else { break }
+                    group.addTask {
+                        await self.auditSessions(batch, epoch: epoch, wallClock: wallClock)
+                    }
                 }
-            }
-            while await group.next() != nil {
-                guard !Task.isCancelled, started, !isShuttingDown,
-                      !isSystemSleeping, lifecycleEpoch == epoch else {
-                    group.cancelAll()
-                    return
-                }
-                guard let batch = pending.next() else { continue }
-                group.addTask {
-                    await self.auditSessions(batch, epoch: epoch, wallClock: wallClock)
+                while await group.next() != nil {
+                    guard !Task.isCancelled, started, !isShuttingDown,
+                          !isSystemSleeping, lifecycleEpoch == epoch else {
+                        group.cancelAll()
+                        return
+                    }
+                    guard let batch = pending.next() else { continue }
+                    group.addTask {
+                        await self.auditSessions(batch, epoch: epoch, wallClock: wallClock)
+                    }
                 }
             }
         }
