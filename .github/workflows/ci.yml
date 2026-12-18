@@ -35,9 +35,8 @@ jobs:
   test:
     name: Build and test
     timeout-minutes: 30
-    # 私有仓库用维护者本机的自建 runner;公开仓库用 GitHub 托管机。
-    # 公开仓库不能用自建 runner:外部 PR 会在维护者的电脑上执行代码。
-    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    # GitHub 托管机（本机自建 runner macos-ledge 已退役）。
+    runs-on: macos-26
     # 仓库按平台分目录后,macOS 工程的根是 macOS/。整条 job 的 run: 都在那里执行,
     # 于是 scripts/、project.yml、xcodebuild 的相对路径与本机开发时逐字一致 ——
     # 唯一的例外是 .github/(GitHub 只认仓库根),它在下面按 ../ 引用。
@@ -100,7 +99,7 @@ jobs:
   headless:
     name: Headless runners
     timeout-minutes: 15
-    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    runs-on: macos-26
     defaults:
       run:
         working-directory: macOS
@@ -241,7 +240,7 @@ jobs:
 
   windows_portable:
     name: Windows portable production harnesses
-    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    runs-on: macos-26
     timeout-minutes: 15
     env:
       DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
@@ -289,7 +288,7 @@ jobs:
     name: Required checks
     if: always()
     needs: [test, headless, windows, windows_settings, windows_portable]
-    runs-on: ${{ github.event.repository.private && 'macos-ledge' || 'macos-26' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
       - name: Verify required jobs
